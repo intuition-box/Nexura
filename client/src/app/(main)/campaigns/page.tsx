@@ -1,5 +1,6 @@
 "use client";
 
+import { safeHref } from "@/lib/utils";
 import { useEffect, useState, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -180,17 +181,15 @@ export default function Campaigns() {
 
   const allCampaigns = [...campaigns];
   const websiteHref = selectedHub?.website?.trim()
-    ? (selectedHub.website.startsWith("http") ? selectedHub.website : `https://${selectedHub.website}`)
+    ? safeHref(selectedHub.website) ?? ""
     : "";
   const xHref = selectedHub?.xAccount?.trim()
-    ? (selectedHub.xAccount.startsWith("http")
-      ? selectedHub.xAccount
-      : `https://x.com/${selectedHub.xAccount.replace(/^@/, "")}`)
+    ? safeHref(selectedHub.xAccount.replace(/^@/, ""), "https://x.com/") ?? ""
     : "";
   const discordHref = selectedHub?.discordServer?.trim()
     ? (
       selectedHub.discordServer.startsWith("http")
-        ? selectedHub.discordServer
+        ? safeHref(selectedHub.discordServer) ?? ""
         : (selectedHub.guildId ? `https://discord.com/channels/${selectedHub.guildId}` : "")
     )
     : (selectedHub?.guildId ? `https://discord.com/channels/${selectedHub.guildId}` : "");

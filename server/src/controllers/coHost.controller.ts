@@ -70,8 +70,8 @@ async function dropPartnerStages(campaignId: unknown, hubId: string) {
   const keys = (c?.stages ?? []).filter((s: any) => String(s.owner ?? "") === hubId).map((s: any) => String(s.key));
   if (!keys.length) return;
   await campaign.updateOne({ _id: campaignId }, { $pull: { stages: { owner: hubId } } });
-  await campaignQuest.deleteMany({ campaign: campaignId, stage: { $in: keys } });
-  await campaign.updateOne({ _id: campaignId }, { $set: { noOfQuests: await campaignQuest.countDocuments({ campaign: campaignId }) } });
+  await (campaignQuest as any).deleteMany({ campaign: campaignId, stage: { $in: keys } });
+  await (campaign as any).updateOne({ _id: campaignId }, { $set: { noOfQuests: await (campaignQuest as any).countDocuments({ campaign: campaignId }) } });
   await syncCampaignXp(campaignId as any);
 }
 

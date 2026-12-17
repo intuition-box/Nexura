@@ -23,7 +23,7 @@ export const saveRetentionDraft = async (req: GlobalRequest, res: GlobalResponse
   const row = await retentionDraft.findOneAndUpdate(
     { adminId: req.id },
     { draft, updatedAt: new Date() },
-    { upsert: true, new: true },
+    { upsert: true, returnDocument: "after" },
   );
   res.json({ ok: true, savedAt: row?.updatedAt ?? new Date().toISOString() });
 };

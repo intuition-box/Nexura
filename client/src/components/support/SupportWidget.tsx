@@ -1,5 +1,6 @@
 "use client";
 
+import { safeHref } from "@/lib/utils";
 import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type ReactNode } from "react";
 import { ArrowLeft, ChevronDown, ChevronRight, CircleHelp, ImagePlus, Loader2, X } from "lucide-react";
 import { apiRequestV2 } from "@/lib/queryClient";
@@ -474,7 +475,7 @@ function ReportThread({ mode, t, report, onUpdated }: { mode: Mode; t: Theme; re
         {report.attachments.length > 0 && (
           <div className="mt-3 flex gap-2">
             {report.attachments.map(src => (
-              <a key={src} href={src} target="_blank" rel="noopener noreferrer">
+              <a key={src} href={safeHref(src)} target="_blank" rel="noopener noreferrer">
                 <img src={src} alt="Attachment" className={`size-14 object-cover ${t.thumb}`} />
               </a>
             ))}

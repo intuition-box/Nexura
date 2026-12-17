@@ -1,4 +1,5 @@
 import cryptoRandomString from "crypto-random-string";
+import { oauthState } from "@/controllers/hub.auth.controller";
 import logger from "@/config/logger";
 import {
 	BAD_REQUEST,
@@ -85,7 +86,8 @@ export const discordCallback = async (req: GlobalRequest, res: GlobalResponse) =
 		});
 
 		const ticket = await issueLinkTicket("discord", id, username);
-		res.redirect(DISCORD_CLIENT_REDIRECT_URI + `?ticket=${ticket}&username=${encodeURIComponent(username)}`);
+		const state = oauthState(req.query.state);
+		res.redirect(DISCORD_CLIENT_REDIRECT_URI + `?ticket=${ticket}&username=${encodeURIComponent(username)}${state ? `&state=${state}` : ""}`);
 	} catch (error: any) {
 		logger.error(error);
 		console.error("DISCORD TOKEN ERROR STATUS:", error.response?.status)

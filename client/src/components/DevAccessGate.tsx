@@ -1,5 +1,6 @@
 "use client";
 
+import { walletLoginMessage } from "@/lib/utils";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useAccount, useDisconnect, useSignMessage } from "wagmi";
 import { useConnectModal } from "@rainbow-me/rainbowkit";
@@ -9,14 +10,24 @@ import { DEV_ACCESS_DENIED_EVENT, DEV_ACCESS_ON, getDevAccessToken, setDevAccess
 import { emitSessionChange } from "@/lib/session";
 import { saveWalletToken } from "@/components/studio/studioWalletProof";
 import { startTestAppUsage, trackTestAppPage } from "@/lib/testAppUsage";
+import { canSee, grantedPages, hasFeature, type TestAppFeature } from "@/lib/testAppFeatures";
+import Link from "next/link";
 
 const DevAccessContext = createContext<DevAccessRole | null>(null);
 export const useDevAccess = () => useContext(DevAccessContext);
+export const useTestAppFeature = (feature: TestAppFeature) => hasFeature(useContext(DevAccessContext)?.features, feature);
+
+const sessionHeader = (): Record<string, string> => {
+  try {
+    const token = localStorage.getItem("nexura:token");
+    return token && token !== "null" && token !== "undefined" ? { Authorization: `Bearer ${token}` } : {};
+  } catch { return {}; }
+};
 
 export const devAccessApi = async <T,>(path: string, init?: RequestInit): Promise<T> => {
   const res = await fetch(`${BACKEND_URL}/api/dev-access${path}`, {
     ...init,
-    headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
+    headers: { "Content-Type": "application/json", ...sessionHeader(), ...(init?.headers ?? {}) },
   });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -34,7 +45,7 @@ export const devAccessApi = async <T,>(path: string, init?: RequestInit): Promis
  * signature both logs the wallet in and proves it to the whitelist check.
  */
 const signInToNexura = async (address: string, signMessage: (args: { message: string }) => Promise<string>) => {
-  const message = `Nexura Wallet Login\nAddress: ${address}\nNonce: ${Date.now()}`;
+  const message = walletLoginMessage(address);
   const signature = await signMessage({ message });
   const res = await fetch(`${BACKEND_URL}/api/user/sign-in`, {
     method: "POST",
@@ -73,18 +84,10 @@ export default function DevAccessGate({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  // Disconnecting the wallet (after it was connected on this page) ends the test-app pass
-  const { isConnected } = useAccount();
-  const wasConnected = useRef(false);
-  useEffect(() => {
-    if (isConnected) { wasConnected.current = true; return; }
-    if (wasConnected.current) { wasConnected.current = false; setDevAccessToken(null); setRole(null); }
-  }, [isConnected]);
-
   useEffect(() => {
     if (!DEV_ACCESS_ON) return;
     check();
-    const onDenied = () => setRole(null);
+    const onDenied = () => { void check(); };
     window.addEventListener(DEV_ACCESS_DENIED_EVENT, onDenied);
     return () => window.removeEventListener(DEV_ACCESS_DENIED_EVENT, onDenied);
   }, [check]);
@@ -92,7 +95,28 @@ export default function DevAccessGate({ children }: { children: ReactNode }) {
   if (!DEV_ACCESS_ON || open) return <>{children}</>;
   if (checking) return <Screen><p className="text-[14px] text-[#69728a]">Checking access…</p></Screen>;
   if (!role) return <SignInScreen onIn={setRole} />;
-  return <DevAccessContext.Provider value={role}><UsageTracker />{children}</DevAccessContext.Provider>;
+  return <DevAccessContext.Provider value={role}><UsageTracker /><FeatureGuard features={role.features}>{children}</FeatureGuard></DevAccessContext.Provider>;
+}
+
+function FeatureGuard({ features, children }: { features?: string[] | "all"; children: ReactNode }) {
+  const pathname = usePathname() ?? "/";
+  if (canSee(features, pathname)) return <>{children}</>;
+  const pages = grantedPages(features);
+  return (
+    <Screen>
+      <p className="text-[22px] font-semibold tracking-[-0.5px]">Not part of your access</p>
+      <p className="pt-[6px] text-[14px] leading-[21.7px] text-[#69728a]">This page isn&apos;t included in your test app access. Ask the Nexura team if you need it.</p>
+      {pages.length > 0 && (
+        <div className="flex w-full flex-col gap-[10px] pt-[24px]">
+          {pages.map(p => (
+            <Link key={p.href} href={p.href} className="flex h-[48px] w-full items-center justify-center rounded-full bg-[#8b3efe] text-[14.5px] font-semibold text-white transition hover:bg-[#7b35e6]">
+              Go to {p.label}
+            </Link>
+          ))}
+        </div>
+      )}
+    </Screen>
+  );
 }
 
 /** Records time spent, visits, pages and actions while a tester is inside the test app. */

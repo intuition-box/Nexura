@@ -1,5 +1,6 @@
 "use client";
 
+import { takeOAuthState } from "@/lib/utils";
 import { Suspense, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useToast } from "@/hooks/use-toast";
@@ -19,6 +20,12 @@ function DiscordCallbackInner() {
     if (!ticket || !username) {
       alert("No id or username returned from server.");
       router.push("/profile/edit"); // redirect to edit profile if values is missing
+      return;
+    }
+
+    if (!takeOAuthState("discord", searchParams.get("state"))) {
+      toast({ title: "Discord wasn't connected", description: "Start connecting Discord again from your profile.", variant: "destructive" });
+      router.push("/profile/edit");
       return;
     }
 

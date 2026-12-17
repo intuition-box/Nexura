@@ -3,6 +3,7 @@
  * creation via real OTP-from-Mongo flow, analytics/claims. Run: bun qa-e2e.mjs */
 import { writeFileSync } from 'node:fs';
 import mongoose from 'mongoose';
+import { randomBytes } from 'node:crypto';
 
 const API = 'http://localhost:5600/api';
 const R = {};
@@ -25,7 +26,7 @@ const m = (r) => r.data?.message || r.data?.error;
 async function studioSignup(page, label) {
   // page: 'project' (hub admin) or 'user' (user hub). Returns {email, token, hubName}
   const email = `qa-${label}-${SUF}@nexura-qa.test`;
-  const password = 'QaTest1234!';
+  const password = process.env.QA_PASSWORD || `Qa-${randomBytes(12).toString("base64url")}!`;
   const name = `QA ${label} ${SUF}`;
   // 1. request OTP (writes to 'otps' collection)
   const v = await call('POST', `/hub-auth/validate-email?email=${encodeURIComponent(email)}&page=${page}`);

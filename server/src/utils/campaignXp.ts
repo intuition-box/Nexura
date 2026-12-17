@@ -38,7 +38,7 @@ export async function usesFixedXp(c: { _id?: unknown } | null | undefined): Prom
 
 async function stagesOf(campaignId: unknown, c?: any): Promise<RetentionStage[]> {
   const doc = c ?? await campaign.findById(campaignId).select("stages hub").lean();
-  const quests = await campaignQuest.find({ campaign: campaignId }).select("_id stage").lean() as any[];
+  const quests = await (campaignQuest as any).find({ campaign: campaignId }).select("_id stage").lean() as any[];
   return buildCampaignStages(doc, quests);
 }
 
@@ -119,12 +119,12 @@ export async function settleStageXp(userId: unknown, campaignId?: unknown): Prom
         const won = await campaignCompleted.findOneAndUpdate(
           { _id: j._id, xpStagesPaid: { $ne: st.key }, $expr: { $lte: [{ $add: [{ $ifNull: ["$xpEarned", 0] }, xp] }, total] } },
           { $addToSet: { xpStagesPaid: st.key }, $inc: { xpEarned: xp } },
-          { new: true },
+          { returnDocument: "after" },
         ) as any;
         if (!won) continue;
         earned = Number(won.xpEarned ?? earned + xp);
 
-        const updated = await user.findByIdAndUpdate(userId, { $inc: { xp } }, { new: true });
+        const updated = await user.findByIdAndUpdate(userId, { $inc: { xp } }, { returnDocument: "after" });
         if (!updated) continue;
         const level = await updateLevel(updated);
         if (level !== updated.level) await user.updateOne({ _id: userId }, { $set: { level } });

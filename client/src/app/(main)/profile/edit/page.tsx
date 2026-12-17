@@ -1,5 +1,6 @@
 "use client";
 
+import { withOAuthState } from "@/lib/utils";
 import { useState, useEffect, useRef } from "react";
 import { useAuth } from "@/lib/auth";
 import { uploadFile } from "@/lib/upload";
@@ -173,7 +174,7 @@ const getFinalUsername = (name: string, mode: string) => {
     console.log("[ACTION] handleConnect", { service });
     const urls = {
       x: "",
-      discord: discordAuthUrl
+      discord: withOAuthState(discordAuthUrl, "discord")
     };
 
     if (service === "x") {
