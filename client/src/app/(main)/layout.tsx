@@ -12,11 +12,13 @@ import { isStudioLive } from "@/lib/studioAvailability";
 import { isSocialGraphOn } from "@/lib/socialGraph/config";
 import SupportWidget from "@/components/support/SupportWidget";
 import { useAuth } from "@/lib/auth";
+import { useTestAppFeature } from "@/components/DevAccessGate";
 
 export default function MainLayout({ children }: { children: React.ReactNode }) {
   const location = usePathname();
   const mainRef = useRef<HTMLElement>(null);
   const { user } = useAuth();
+  const showFeedback = useTestAppFeature("feedback");
 
   useEffect(() => {
     mainRef.current?.scrollTo({ top: 0 });
@@ -102,7 +104,7 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
 
       {/* {!isHome && !isStudio && !isProject && <OrgSignInButton />} */}
       {isProject && <ProjectLogoutButton />}
-      {user && !isStudio && !isProject && <SupportWidget mode="app" />}
+      {user && showFeedback && !isStudio && !isProject && <SupportWidget mode="app" />}
     </div>
   );
 }
