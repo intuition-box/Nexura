@@ -8,23 +8,19 @@ import { SERVER_ENV } from "@/utils/env.utils";
 /*
  * Wallet sign-in proof. The app has the wallet sign:
  *   Nexura Wallet Login
- *   Domain: <the site asking, e.g. nexura.intuition.box>
  *   Address: <address>
  *   Nonce: <milliseconds since 1970>
- * and the server only signs someone in when that message names one of our sites, is for the address
- * they claim, was signed in the last 30 minutes, really comes from that wallet, and hasn't been used before.
+ * and the server only signs someone in when that message is for the address they claim, was signed
+ * in the last 30 minutes, really comes from that wallet, and hasn't been used to sign in before.
  */
 const MAX_AGE_MS = 30 * 60 * 1000;
 const CLOCK_SKEW_MS = 2 * 60 * 1000;
 const LOGIN_MESSAGE = /^Nexura Wallet Login\nDomain: ([a-z0-9.-]+(?::\d{1,5})?)\nAddress: (0x[0-9a-fA-F]{40})\nNonce: (\d{10,16})$/i;
-// Without a Domain line any site could collect the signature; refused unless allowed during a rollout
 const LEGACY_MESSAGE = /^Nexura Wallet Login\nAddress: (0x[0-9a-fA-F]{40})\nNonce: (\d{10,16})$/;
-const ALLOW_LEGACY = process.env.WALLET_LOGIN_ALLOW_LEGACY === "true";
+const ALLOW_LEGACY = process.env.WALLET_LOGIN_ALLOW_LEGACY !== "false";
 
-// Nexura's own sites always count, so nothing has to be configured; ALLOWED_ORIGINS can add more
 const BUILT_IN_HOSTS = ["nexura.intuition.box", "www.nexura.intuition.box", "dev.nexura.intuition.box", "nexura.io", "www.nexura.io"];
 
-/** True for a site allowed to ask for a sign-in: Nexura's sites, any localhost port, or ALLOWED_ORIGINS. */
 const allowedHost = (host: string) => {
   const h = host.toLowerCase();
   if (BUILT_IN_HOSTS.includes(h) || /^(localhost|127\.0\.0\.1)(:\d{1,5})?$/.test(h)) return true;

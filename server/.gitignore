@@ -36,5 +36,4 @@ seed.ts
 # Finder (MacOS) folder config
 .DS_Store
 
-# Local seed script with test-account credentials: never commit
 seed-studio-creds.mjs
