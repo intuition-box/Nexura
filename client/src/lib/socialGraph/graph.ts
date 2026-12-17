@@ -5,7 +5,6 @@ import { apiRequestV2 } from "@/lib/queryClient";
 import { setGraphNetwork } from "./network";
 import { ATOM, CAMPAIGN_LABEL, CHECKED_LABEL, CHECKER, CLAIM_LABEL, INFO_FIELDS, SPONSORS_LABEL, TAG_LABEL, accountAtomId, graphqlUrl, idOf, infoByPredicate, textAtom } from "./config";
 
-// Short-lived cache for repeated reads of the same graph data (one minute by default)
 const queryCache = new Map<string, { at: number; value: Promise<unknown> }>();
 export function cached<T>(key: unknown, fn: () => Promise<T>, ms = 60_000): Promise<T> {
   const k = JSON.stringify(key);

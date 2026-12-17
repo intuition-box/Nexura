@@ -148,7 +148,6 @@ export const codeSendLimiter = rateLimit({
   message: { error: "Too many codes requested. Try again in 15 minutes." },
 });
 
-/** Caps heavy public reads (analytics, leaderboards, score lookups) per IP so they can't be used to overload the server. */
 export const publicReadLimiter = rateLimit({
   windowMs: 60 * 1000,
   limit: 120,

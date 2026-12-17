@@ -249,7 +249,6 @@ const userHubAdminSchema = new mongoose.Schema({
     type: String,
     default: null,
   },
-  // Sessions issued before this stop working
   passwordChangedAt: {
     type: Date,
     default: null,
