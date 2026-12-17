@@ -40,10 +40,7 @@ export function installDevAccessFetch() {
     const res = await original(input, { ...init, headers });
     const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
     if (res.ok && method !== "GET" && method !== "HEAD") apiWriteListener?.(url);
-    if (res.status === 403 && res.headers.get(DEV_ACCESS_HEADER) === "denied") {
-      setDevAccessToken(null);
-      window.dispatchEvent(new Event(DEV_ACCESS_DENIED_EVENT));
-    }
+    if (res.status === 403 && res.headers.get(DEV_ACCESS_HEADER) === "denied") window.dispatchEvent(new Event(DEV_ACCESS_DENIED_EVENT));
     return res;
   };
 }

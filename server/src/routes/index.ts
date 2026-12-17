@@ -23,7 +23,7 @@ import userHubRoutes from "./userHub.routes.ts";
 import { studioGate } from "@/middlewares/studioGate";
 import { socialGraphGate } from "@/middlewares/socialGraphGate";
 import socialGraphRoutes from "./socialGraph.routes.ts";
-import { attemptGuard, authIpLimiter, codeSendLimiter, twoFactorAccount } from "@/middlewares/authGuard";
+import { attemptGuard, authIpLimiter, codeSendLimiter, publicReadLimiter, twoFactorAccount } from "@/middlewares/authGuard";
 // import testSeedRoutes from "./test-seed.routes.ts";
 import { confirmHubEmailValidation, validateHubEmail, adminConnectDiscord, discordAdminCallback, proveWallet } from "@/controllers/hub.auth.controller.ts";
 import { tokenPricesUsd } from "@/utils/tokenPrices";
@@ -58,7 +58,7 @@ router
 	.get("/quests", authenticateUser2, fetchQuests)
 	.get("/campaigns", authenticateUser2, fetchCampaigns)
 	.use("/campaign", campaignRoutes)
-  .get("/leaderboard", authenticateUser2, getLeaderboard)
+  .get("/leaderboard", publicReadLimiter, authenticateUser2, getLeaderboard)
 	.get("/quest/fetch-mini-quests", authenticateUser2, fetchMiniQuests)
   .use("/hub", studioGate, hubRoutes)
 	.use("/user-hub", studioGate, userHubRoutes)

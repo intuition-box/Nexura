@@ -1,3 +1,4 @@
+import { walletLoginMessage } from "@/lib/utils";
 import { useCallback, useEffect, useRef } from "react";
 import { useAccount, useDisconnect, useSignMessage } from "wagmi";
 import { useConnectModal } from "@rainbow-me/rainbowkit";
@@ -56,7 +57,7 @@ export function useWallet() {
 
   async function doBackendAuth(addr: string, purpose?: string) {
     try {
-      const message = `Nexura Wallet Login\nAddress: ${addr}\nNonce: ${Date.now()}`;
+      const message = walletLoginMessage(addr);
 
       let signature: string;
       try {

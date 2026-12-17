@@ -1,3 +1,4 @@
+import { withOAuthState } from "./utils";
 import { discordHubAuthUrl } from "./constants";
 
 const STUDIO_DISCORD_RETURN_PATH_KEY = "nexura:studio-discord-return";
@@ -37,5 +38,5 @@ export function clearStudioDiscordReturnPath() {
 
 export function beginStudioDiscordConnect(returnPath = "/studio-dashboard") {
   setStudioDiscordReturnPath(returnPath);
-  window.location.assign(discordHubAuthUrl);
+  window.location.assign(withOAuthState(discordHubAuthUrl, "discord-hub"));
 }

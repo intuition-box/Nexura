@@ -17,7 +17,7 @@ export const usedTx = mongoose.model("used-txs", usedTxSchema);
 /** Records the transaction for this purpose. False when it was already used. */
 export async function useTxOnce(txHash: string, purpose: string, user?: unknown): Promise<boolean> {
   try {
-    await usedTx.create({ txHash: txHash.toLowerCase(), purpose, user });
+    await (usedTx as any).create({ txHash: txHash.toLowerCase(), purpose, user });
     return true;
   } catch (err: any) {
     if (err?.code === 11000) return false;

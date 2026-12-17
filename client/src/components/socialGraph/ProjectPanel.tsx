@@ -1,14 +1,16 @@
 "use client";
 
+import { safeHref } from "@/lib/utils";
+import { graphChain, graphMultivault, graphSymbol } from "@/lib/socialGraph/network";
 import { useMemo, useState } from "react";
 import { ExternalLink } from "lucide-react";
 import { isAddress, type Hex } from "viem";
 import { addProjectInfo, backClaim, checkProject, linkCampaign, recommendProject, withdraw } from "@/lib/socialGraph/actions";
 import { INFO_FIELDS, type InfoKey } from "@/lib/socialGraph/config";
 import { getProject, hostOf, recommendTripleId, type InfoItem } from "@/lib/socialGraph/graph";
-import { getChain } from "@/lib/chain";
 import { useGraph } from "./context";
-import { PersonName, ShareOpinion } from "./parts";
+import { PnlChip, useStake } from "./stake";
+import { FundsNote, PersonName, ShareOpinion, useFunds } from "./parts";
 import { OpinionTable, PositionsTable } from "./lists";
 import {
   Avatar, CARD, CheckMark, GhostButton, INNER, INPUT, Loading, Notice, PrimaryButton, SectionTitle, SegmentedTabs,
@@ -28,15 +30,17 @@ export default function ProjectPanel({ id }: { id: string }) {
   const g = useGraph();
   const { busy, run } = useAction();
   const page = useLoad(() => getProject(id), [id]);
+  const stakeOpen = useStake();
   const [tab, setTab] = useState<Tab>("overview");
   const [stake, setStake] = useState("");
+  const funds = useFunds(stake);
   const [field, setField] = useState<InfoKey>("x");
   const [value, setValue] = useState("");
   const [campaignId, setCampaignId] = useState("");
   const [opKey, setOpKey] = useState(0);
   const reload = () => { void page.reload(); g.refresh(); };
   const act = (key: string, fn: () => Promise<unknown>, done: string) => (g.me ? run(key, fn, done, reload) : (g.connect(), Promise.resolve(false)));
-  const explorer = getChain().blockExplorers?.default.url;
+  const explorer = graphChain().blockExplorers?.default.url;
 
 
   if (page.loading && !page.data) return <Loading />;
@@ -44,6 +48,7 @@ export default function ProjectPanel({ id }: { id: string }) {
   if (!page.data) return <div className="p-[28px]"><Notice tone="warn">This project isn't on the graph.</Notice></div>;
 
   const { project: p, info, claims } = page.data;
+  const recPos = g.positionsFor(recommendTripleId(p.id), `rec-${p.id}`);
   const iRecommend = !!g.me && p.recommenders.some((r) => r.account === g.me);
   const trustedRecs = p.recommenders.filter((r) => g.circle.has(r.account)).length;
   const linked = p.campaignIds.map((cid) => ({ id: cid, c: g.campaigns.get(cid) })).filter((x) => x.c);
@@ -58,7 +63,7 @@ export default function ProjectPanel({ id }: { id: string }) {
               <h2 className="truncate text-[20px] font-semibold tracking-[-0.5px]">{p.name}</h2>
               {p.checked && <CheckMark className="size-[20px]" />}
             </div>
-            {p.url && <a href={p.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-[4px] text-[13px] text-[#69728a] hover:text-[#8a3ffc]">{hostOf(p.url)}<ExternalLink className="size-[12px]" /></a>}
+            {safeHref(p.url) && <a href={safeHref(p.url)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-[4px] text-[13px] text-[#69728a] hover:text-[#1c2533]">{hostOf(p.url)}<ExternalLink className="size-[12px]" /></a>}
             <p className="mt-[4px] text-[12px] text-[#98a0b4]">Curated by <PersonName address={p.curator} label={p.curatorLabel} className="!font-medium !text-[#69728a]" /> · {ago(p.listedAt)}</p>
           </div>
         </div>
@@ -71,9 +76,9 @@ export default function ProjectPanel({ id }: { id: string }) {
         </div>
 
         <div className="mt-[16px] flex flex-wrap items-center gap-[8px]">
-          <input className={`${INPUT} !w-[110px]`} value={stake} onChange={(e) => setStake(e.target.value)} placeholder="TRUST" inputMode="decimal" aria-label="TRUST to stake" />
-          <PrimaryButton busy={busy === "rec"} onClick={() => act("rec", () => recommendProject(p.id as Hex, stake), `You recommend ${p.name}`)}>{iRecommend ? "Recommend more" : "Recommend"}</PrimaryButton>
-          {iRecommend && <GhostButton busy={busy === "unrec"} onClick={() => act("unrec", () => withdraw(recommendTripleId(p.id)), "Recommendation withdrawn")}>Withdraw</GhostButton>}
+          <PrimaryButton onClick={() => (g.me ? stakeOpen.recommend(p, reload) : g.connect())}>{iRecommend ? "Recommend more" : "Recommend"}</PrimaryButton>
+          {iRecommend && <GhostButton onClick={() => stakeOpen.recommend(p, reload, "sell")}>Sell</GhostButton>}
+          {recPos.length > 0 && <PnlChip positions={recPos} />}
         </div>
 
         <div className="mt-[16px]">
@@ -116,7 +121,7 @@ export default function ProjectPanel({ id }: { id: string }) {
                 <SectionTitle>{s.title}</SectionTitle>
                 {items.length === 0 ? <p className="text-[13px] text-[#98a0b4]">Nobody has added this yet.</p> : (
                   <div className="space-y-[8px]">
-                    {items.map((i) => <InfoRow key={i.tripleId} item={i} explorer={explorer} busy={busy === i.tripleId} onBack={() => act(i.tripleId, () => backClaim(i.tripleId as Hex), "You back this info")} />)}
+                    {items.map((i) => <InfoRow key={i.tripleId} item={i} explorer={explorer} busy={busy === i.tripleId} onBack={() => (g.me ? stakeOpen.info(i, p, reload) : g.connect())} />)}
                   </div>
                 )}
               </div>
@@ -137,7 +142,7 @@ export default function ProjectPanel({ id }: { id: string }) {
 
       {tab === "claims" && (
         <div className="space-y-[10px]">
-          <ShareOpinion kind="project" subject={{ project: p.id as Hex }} existing={claims} onDone={() => { reload(); setOpKey((k) => k + 1); }} />
+          <ShareOpinion kind="project" subject={{ project: p.id as Hex }} name={p.name} existing={claims} onDone={() => { reload(); setOpKey((k) => k + 1); }} />
           <OpinionTable key={opKey} subject={p.id} compact />
         </div>
       )}
@@ -164,14 +169,14 @@ export default function ProjectPanel({ id }: { id: string }) {
 
 function InfoRow({ item, explorer, busy, onBack }: { item: InfoItem; explorer?: string; busy: boolean; onBack: () => void }) {
   const { me, circle } = useGraph();
-  const link = /^https?:\/\//i.test(item.value) ? item.value : item.key === "token" && isAddress(item.value) && explorer ? `${explorer}/address/${item.value}` : null;
+  const link = /^https?:\/\//i.test(item.value) ? safeHref(item.value) : item.key === "token" && isAddress(item.value) && explorer ? `${explorer}/address/${item.value}` : null;
   const mine = !!me && item.backers.some((b) => b.account === me);
   const friends = item.backers.filter((b) => circle.has(b.account)).length;
   return (
     <div className={`${INNER} flex items-center justify-between gap-[10px] px-[14px] py-[10px]`}>
       <div className="min-w-0">
         <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#98a0b4]">{item.label}</p>
-        {link ? <a href={link} target="_blank" rel="noopener noreferrer" className="break-all text-[14px] font-medium text-[#1c2533] hover:text-[#8a3ffc]">{item.value}</a> : <p className="break-all text-[14px] font-medium">{item.value}</p>}
+        {link ? <a href={link} target="_blank" rel="noopener noreferrer" className="break-all text-[14px] font-medium text-[#1c2533] hover:text-[#1c2533]">{item.value}</a> : <p className="break-all text-[14px] font-medium">{item.value}</p>}
         <p className="text-[11px] text-[#98a0b4]">Added by <PersonName address={item.addedBy} label={item.addedByLabel} className="!font-medium !text-[#69728a]" /> · {item.backers.length} backing{friends ? ` · ${friends} you trust` : ""}</p>
       </div>
       {mine ? <span className="shrink-0 text-[12px] font-semibold text-[#0b8a6a]">You back this</span> : <GhostButton small busy={busy} onClick={onBack}>Back it</GhostButton>}

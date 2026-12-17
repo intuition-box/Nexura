@@ -1,20 +1,23 @@
 "use client";
 
+import { Share2, ShieldCheck, TrendingUp } from "lucide-react";
 import { useMemo, useState } from "react";
 import { trustPerson, withdraw } from "@/lib/socialGraph/actions";
 import { CHECKER } from "@/lib/socialGraph/config";
-import { getActivity, getTrust, hostOf, peopleLikeYou, suggestPeople, type Project, type Suggestion } from "@/lib/socialGraph/graph";
+import { getActivity, hostOf, peopleLikeYou, type Project, type Suggestion } from "@/lib/socialGraph/graph";
 import { pagePeople } from "@/lib/socialGraph/paged";
 import { useGraph } from "./context";
-import { Discover } from "./discover";
+import { useStake } from "./stake";
+import { Card, Discover, type Tile } from "./discover";
+import { HistoryCard, MarketRow } from "./pages";
+import { accountAtomId } from "@/lib/socialGraph/config";
 import { Feed } from "./feed";
-import { MyInvites, Opportunities } from "./campaigns";
-import { OpinionTable, PeopleList } from "./lists";
-import { NetworkGraph, NetworkLegend } from "./network";
-import { AddOpinionButton, PersonRow, ProjectCard, RecommendedBy } from "./parts";
+import { MyInvites } from "./campaigns";
+import { PeopleList, fmt } from "./lists";
+import { AddOpinionButton, PersonRow, ProjectCard, RecommendedBy, TrustsYouBadge } from "./parts";
 import PersonPanelBody from "./PersonPanel";
 import {
-  Avatar, CheckMark, Empty, GhostButton, ListBar, Loading, Notice, PrimaryButton, SectionTitle, TILE, Table,
+  Avatar, AvatarStack, CheckMark, Empty, FilterRail, TrustChip, useCounts, GhostButton, ListBar, Loading, Notice, PrimaryButton, SectionTitle, TILE, Table,
   displayName, trustAmount, useAction, useLoad, useScores, type View,
 } from "./kit";
 
@@ -24,77 +27,108 @@ function ConnectFirst({ what }: { what: string }) {
 }
 
 
-export function OverviewTab({ goTo }: { goTo: (tab: "people" | "projects" | "activity" | "opportunities") => void }) {
+type Go = (tab: "people" | "projects" | "activity" | "opportunities" | "profile") => void;
+
+export function OverviewTab({ goTo }: { goTo: Go }) {
   const g = useGraph();
   const top = useLoad(() => pagePeople({ filter: "all", sort: "trustMost", search: "", offset: 0, me: null, circle: [] }), []);
-  const topScore = useScores((top.data?.rows ?? []).slice(0, 5).map((p) => p.address));
-  const moving = useMemo(() => [...(g.projects ?? [])].filter((p) => p.recommenders.length).sort((a, b) => b.recommenders.length - a.recommenders.length || b.staked - a.staked).slice(0, 4), [g.projects]);
+  const moving = useMemo(() => [...(g.projects ?? [])].filter((p) => p.recommenders.length).sort((a, b) => b.recommenders.length - a.recommenders.length || b.staked - a.staked).slice(0, 5), [g.projects]);
+  const lead: Tile[] = [
+    ...(g.me ? [{ key: "network", node: <YourNetwork top={top.data?.rows ?? []} /> }] : []),
+    ...(top.loading || top.data?.rows.length ? [{ key: "trusted", node: <MostTrusted rows={top.data?.rows ?? []} loading={top.loading} onAll={() => goTo("people")} /> }] : []),
+  ];
+  const tail: Tile[] = moving.length ? [{ key: "moving", node: (
+    <Card title="Moving up" icon={TrendingUp} tone="#0fb38a" onAll={() => goTo("projects")}>
+      {moving.map((p) => (
+        <button key={p.id} type="button" onClick={() => g.openProject(p.id)} className="-mx-[8px] flex w-[calc(100%+16px)] items-center gap-[10px] rounded-full px-[8px] py-[7px] text-left transition hover:bg-[#f7f5fc]">
+          <Avatar image={p.image} name={p.name} seed={p.id} size={30} square />
+          <div className="min-w-0 flex-1"><p className="flex items-center gap-[4px] truncate text-[13px] font-semibold">{p.name}{p.checked && <CheckMark className="size-[13px]" />}</p><p className="text-[11px] text-[#98a0b4]">{p.recommenders.length} recommend</p></div>
+          <TrustChip value={p.staked} />
+        </button>
+      ))}
+    </Card>
+  ) }] : [];
+  return <Discover goTo={goTo} lead={lead} tail={tail} />;
+}
 
+export function HomeSide({ go }: { go: (t: "people" | "projects" | "activity" | "opportunities" | "profile") => void }) {
+  const g = useGraph();
+  const top = useLoad(() => pagePeople({ filter: "all", sort: "trustMost", search: "", offset: 0, me: null, circle: [] }), []);
   return (
-    <div className="space-y-[16px]">
-      <div className="grid gap-[16px] lg:grid-cols-[minmax(0,1fr)_340px]">
-        <Discover goTo={goTo} />
-        <aside className="space-y-[12px]">
-          <Opportunities onAll={() => goTo("opportunities")} />
-          <NetworkCard fallback={top.data?.rows[0]} />
-          <div className={`${TILE} p-[14px]`}>
-            <SectionTitle right={<button type="button" onClick={() => goTo("people")} className="text-[12px] font-semibold text-[#8a3ffc] hover:underline">All people</button>}>Most trusted</SectionTitle>
-            {top.loading && !top.data ? <Loading /> : !top.data?.rows.length ? <p className="text-[13px] text-[#69728a]">Nobody yet.</p> : (
-              <div className="space-y-[8px]">
-                {top.data.rows.slice(0, 5).map((p, i) => (
-                  <button key={p.address} type="button" onClick={() => g.openPerson(p.address)} className="flex w-full items-center gap-[10px] rounded-[12px] px-[4px] py-[2px] text-left hover:bg-[#faf9fe]">
-                    <span className="w-[18px] text-[11px] font-semibold text-[#98a0b4] font-['Geist_Mono','ui-monospace',monospace]">{String(i + 1).padStart(2, "0")}</span>
-                    <Avatar image={p.image} name={p.label || p.address} seed={p.address} size={28} />
-                    <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">{displayName(p.address, p.label)}</span>
-                    <span className="text-[11px] text-[#69728a]">{p.trustedBy} trust{topScore(p.address)?.nexuraScore != null ? ` · ${topScore(p.address)!.nexuraScore}%` : ""}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-          <div className={`${TILE} p-[14px]`}>
-            <SectionTitle right={<button type="button" onClick={() => goTo("projects")} className="text-[12px] font-semibold text-[#8a3ffc] hover:underline">All projects</button>}>Moving up</SectionTitle>
-            {moving.length === 0 ? <p className="text-[13px] text-[#69728a]">No recommended projects yet.</p> : (
-              <div className="space-y-[8px]">
-                {moving.map((p) => (
-                  <button key={p.id} type="button" onClick={() => g.openProject(p.id)} className="flex w-full items-center gap-[10px] rounded-[12px] px-[4px] py-[2px] text-left hover:bg-[#faf9fe]">
-                    <Avatar image={p.image} name={p.name} seed={p.id} size={28} square />
-                    <div className="min-w-0 flex-1"><p className="flex items-center gap-[4px] truncate text-[13px] font-semibold">{p.name}{p.checked && <CheckMark className="size-[13px]" />}</p><p className="text-[11px] text-[#69728a]">{p.recommenders.length} recommend · {trustAmount(p.staked)} TRUST</p></div>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-          {g.me && <Suggested />}
-        </aside>
-      </div>
-    </div>
+    <>
+      {g.me && <YourNetwork top={top.data?.rows ?? []} />}
+      {(top.loading || !!top.data?.rows.length) && <MostTrusted rows={top.data?.rows ?? []} loading={top.loading} onAll={() => go("people")} />}
+    </>
   );
 }
 
-function NetworkCard({ fallback }: { fallback?: { address: string; label?: string; image?: string } }) {
+function MostTrusted({ rows, loading, onAll }: { rows: { address: string; label?: string; image?: string; trustedBy: number }[]; loading: boolean; onAll: () => void }) {
   const g = useGraph();
-  const center = g.me ? { address: g.me } : fallback;
-  const circleKey = [...g.circle].sort().join(",");
-  const trust = useLoad(async () => (center && !g.me ? getTrust(center.address) : null), [center?.address, g.me]);
-  const sug = useLoad(async () => (g.me ? suggestPeople(g.me, [...g.circle]) : []), [g.me, circleKey]);
-  if (!center) return null;
-  const data = g.me ? g.myTrust : trust.data;
-  const empty = data && !data.trusts.length && !data.trustedBy.length;
+  const sorted = [...rows].sort((a, b) => b.trustedBy - a.trustedBy).slice(0, 10);
+  const score = useScores(sorted.map((p) => p.address));
   return (
-    <div className={`${TILE} overflow-hidden`}>
-      <div className="px-[14px] pt-[14px]"><SectionTitle right={<NetworkLegend suggested={!!g.me} />}>{g.me ? "Your network" : "Network"}</SectionTitle></div>
-      {!data ? <Loading /> : empty ? (
-        <div className="px-[14px] pb-[14px]"><Empty>{g.me ? "Trust someone to start your network." : "Nobody yet."}</Empty></div>
-      ) : (
-        <NetworkGraph center={center} trusts={data.trusts} trustedBy={data.trustedBy} suggested={sug.data ?? []} onOpen={g.openPerson} me={g.me} />
-      )}
+    <Card title="Most trusted" icon={ShieldCheck} onAll={onAll}>
+      {loading && !rows.length ? <Loading /> : sorted.map((p, i) => (
+        <button key={p.address} type="button" onClick={() => g.openPerson(p.address)} className="-mx-[8px] flex w-[calc(100%+16px)] items-center gap-[10px] rounded-full px-[8px] py-[7px] text-left transition hover:bg-[#f7f5fc]">
+          <span className="w-[16px] font-['Geist_Mono','ui-monospace',monospace] text-[11px] font-semibold text-[#b3b9c8]">{String(i + 1).padStart(2, "0")}</span>
+          <Avatar image={p.image} name={p.label || p.address} seed={p.address} size={30} />
+          <span className="min-w-0 flex-1">
+            <span className="flex items-center gap-[5px]"><span className="truncate text-[13px] font-semibold">{p.address === g.me ? "You" : displayName(p.address, p.label)}</span><TrustsYouBadge address={p.address} /></span>
+            {score(p.address)?.nexuraScore != null && <span className="block text-[11px] text-[#98a0b4]">Nexura score {score(p.address)!.nexuraScore}%</span>}
+          </span>
+          <span className="shrink-0 text-[11px] text-[#98a0b4]"><b className="text-[13px] font-semibold tabular-nums text-[#1c2533]">{p.trustedBy}</b> trust</span>
+        </button>
+      ))}
+    </Card>
+  );
+}
+
+function YourNetwork({ top }: { top: { address: string; label?: string; image?: string }[] }) {
+  const g = useGraph();
+  const stake = useStake();
+  const { busy, run } = useAction();
+  const circleKey = [...g.circle].sort().join(",");
+  const s = useLoad(async () => (g.me ? peopleLikeYou(g.me, [...g.circle]) : []), [g.me, circleKey]);
+  const trusts = g.myTrust?.trusts ?? [], trustedBy = g.myTrust?.trustedBy ?? [];
+  const known = new Map([...trusts, ...trustedBy].map((p) => [p.address, p]));
+  const next: { address: string; label?: string; image?: string; via?: string }[] = s.data?.length
+    ? s.data.slice(0, 6).map((p) => ({ ...p, via: p.via[0] }))
+    : top.filter((p) => p.address !== g.me && !g.circle.has(p.address)).slice(0, 6);
+  const stat = (n: number, label: string, people: { address: string; label?: string; image?: string }[]) => (
+    <div className="flex flex-col items-start gap-[8px] rounded-[24px] bg-[#f7f5fc] px-[14px] py-[12px]">
+      <div><p className="text-[20px] font-semibold leading-[24px] tracking-[-0.5px] tabular-nums">{n}</p><p className="text-[11px] text-[#69728a]">{label}</p></div>
+      {people.length > 0 && <AvatarStack people={people.map((p) => ({ account: p.address, label: p.label, image: p.image }))} max={5} size={20} />}
     </div>
+  );
+  return (
+    <Card title="Your network" icon={Share2} tone="#2f8cff">
+      {!g.myTrust ? <Loading /> : (
+        <>
+          <div className="grid grid-cols-2 gap-[8px]">{stat(trusts.length, "You trust", trusts)}{stat(trustedBy.length, "Trust you", trustedBy)}</div>
+          {next.map((p) => {
+            const via = p.via ? known.get(p.via) : undefined;
+            return (
+              <div key={p.address} className="-mx-[8px] mt-[2px] flex items-center gap-[10px] rounded-full px-[8px] py-[6px] transition first-of-type:mt-[8px] hover:bg-[#f7f5fc]">
+                <button type="button" onClick={() => g.openPerson(p.address)} className="flex min-w-0 flex-1 items-center gap-[10px] text-left">
+                  <Avatar image={p.image} name={p.label || p.address} seed={p.address} size={30} />
+                  <span className="min-w-0">
+                    <span className="flex items-center gap-[5px]"><span className="truncate text-[13px] font-semibold">{displayName(p.address, p.label)}</span><TrustsYouBadge address={p.address} /></span>
+                    {p.via && <span className="block truncate text-[11px] text-[#98a0b4]">trusted by <span className="font-medium text-[#3d485c]">{displayName(p.via, via?.label)}</span></span>}
+                  </span>
+                </button>
+                <GhostButton small onClick={() => stake.trust(p.address, p.label)}>Trust</GhostButton>
+              </div>
+            );
+          })}
+        </>
+      )}
+    </Card>
   );
 }
 
 function Suggested() {
   const g = useGraph();
+  const stake = useStake();
   const { busy, run } = useAction();
   const circleKey = [...g.circle].sort().join(",");
   const s = useLoad(async () => (g.me ? peopleLikeYou(g.me, [...g.circle]) : []), [g.me, circleKey]);
@@ -107,7 +141,7 @@ function Suggested() {
         : !s.data?.length ? <p className="text-[13px] text-[#69728a]">Trust people or join an opportunity, and people like you show up here.</p>
         : s.data.slice(0, 5).map((p) => (
           <PersonRow key={p.address} address={p.address} label={p.label} image={p.image} score={score(p.address)} sub={why(p)}
-            right={<div className="flex gap-[6px]"><AddOpinionButton person={p.address} label={p.label} /><GhostButton small busy={busy === p.address} onClick={() => run(p.address, () => trustPerson(p.address), `You trust ${displayName(p.address, p.label)}`, g.refresh)}>Trust</GhostButton></div>} />
+            right={<div className="flex gap-[6px]"><GhostButton small onClick={() => stake.trust(p.address, p.label)}>Trust</GhostButton></div>} />
         ))}
     </div>
   );
@@ -115,7 +149,7 @@ function Suggested() {
 
 
 export const PeopleTab = () => <PeopleList />;
-export const ActivityTab = () => <div className="max-w-[880px]"><Feed /></div>;
+export const ActivityTab = () => <Feed />;
 
 
 type ProjectFilter = "all" | "checked" | "community" | "trusted" | "campaign" | "unrecommended";
@@ -128,14 +162,14 @@ export function ProjectsTab() {
   const [filter, setFilter] = useState<ProjectFilter>("all");
   const [sort, setSort] = useState<ProjectSort>("recMost");
   const [view, setView] = useState<View>("grid");
+  const matches = (f: ProjectFilter, p: Project) =>
+    f === "checked" ? p.checked : f === "community" ? !p.checked
+    : f === "trusted" ? g.circle.has(p.curator) || p.recommenders.some((r) => g.circle.has(r.account))
+    : f === "unrecommended" ? !p.recommenders.length
+    : f === "campaign" ? p.campaignIds.some((id) => g.campaigns.get(id)?.status !== "Ended" && g.campaigns.has(id)) : true;
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
-    let list = (g.projects ?? []).filter((p) => !q || p.name.toLowerCase().includes(q) || p.url.toLowerCase().includes(q) || p.description.toLowerCase().includes(q));
-    if (filter === "checked") list = list.filter((p) => p.checked);
-    if (filter === "community") list = list.filter((p) => !p.checked);
-    if (filter === "trusted") list = list.filter((p) => g.circle.has(p.curator) || p.recommenders.some((r) => g.circle.has(r.account)));
-    if (filter === "unrecommended") list = list.filter((p) => !p.recommenders.length);
-    if (filter === "campaign") list = list.filter((p) => p.campaignIds.some((id) => g.campaigns.get(id)?.status !== "Ended" && g.campaigns.has(id)));
+    const list = (g.projects ?? []).filter((p) => (!q || p.name.toLowerCase().includes(q) || p.url.toLowerCase().includes(q) || p.description.toLowerCase().includes(q)) && matches(filter, p));
     const by: Record<ProjectSort, (a: Project, b: Project) => number> = {
       recMost: (a, b) => score(b, g.circle) - score(a, g.circle), recFew: (a, b) => score(a, g.circle) - score(b, g.circle),
       stakedHigh: (a, b) => b.staked - a.staked, stakedLow: (a, b) => a.staked - b.staked,
@@ -144,11 +178,20 @@ export function ProjectsTab() {
     };
     return [...list].sort(by[sort]);
   }, [g.projects, g.circle, g.campaigns, search, filter, sort]);
+  const n = (f: ProjectFilter) => (g.projects ? g.projects.filter((p) => matches(f, p)).length : null);
 
   return (
-    <div className="space-y-[10px]">
+    <div className="grid gap-[16px] lg:grid-cols-[220px_minmax(0,1fr)]">
+      <aside className="lg:sticky lg:top-[80px] lg:self-start">
+        <FilterRail title="Projects" value={filter} onChange={setFilter} items={[
+          { id: "all", label: "All", count: n("all") }, "divider",
+          { id: "checked", label: "Checked by Nexura", count: n("checked") }, { id: "community", label: "Listed by the community", count: n("community") },
+          { id: "campaign", label: "Running a campaign", count: n("campaign") }, { id: "unrecommended", label: "Not recommended yet", count: n("unrecommended") },
+          ...(g.me ? ["divider" as const, { id: "trusted" as const, label: "Recommended by people I trust", count: n("trusted") }] : []),
+        ]} />
+      </aside>
+    <div className="min-w-0 space-y-[10px]">
       <ListBar search={search} onSearch={setSearch} placeholder="Search projects by name, website or description" view={view} onView={setView}
-        filter={filter} onFilter={setFilter} filters={[{ id: "all", label: "All" }, "divider", { id: "checked", label: "Checked by Nexura" }, { id: "community", label: "Listed by the community" }, { id: "campaign", label: "Running a campaign" }, { id: "unrecommended", label: "Not recommended yet" }, ...(g.me ? ["divider" as const, { id: "trusted" as const, label: "Recommended by people I trust" }] : [])]}
         sort={sort} onSort={setSort} sorts={[{ id: "recMost", label: "Most recommended" }, { id: "recFew", label: "Fewest recommendations" }, "divider", { id: "stakedHigh", label: "Highest market cap" }, { id: "stakedLow", label: "Lowest market cap" }, "divider", { id: "newest", label: "Newest" }, { id: "oldest", label: "Oldest" }, "divider", { id: "az", label: "A–Z" }, { id: "za", label: "Z–A" }]} />
       {(filter === "checked" || filter === "community") && (
         <Notice tone={filter === "checked" ? "info" : "warn"}>
@@ -159,7 +202,7 @@ export function ProjectsTab() {
       {g.projectsLoading && !g.projects ? <Loading />
         : g.projectsError ? <Notice tone="warn">{g.projectsError}</Notice>
         : shown.length === 0 ? <Empty>{search || filter !== "all" ? "No projects match." : "No projects yet. Listing is free for everyone."}</Empty>
-        : view === "grid" ? <div className="grid grid-cols-1 gap-[12px] sm:grid-cols-2 xl:grid-cols-3">{shown.map((p) => <ProjectCard key={p.id} project={p} />)}</div>
+        : view === "grid" ? <div className="grid grid-cols-1 gap-[16px] sm:grid-cols-2 xl:grid-cols-3">{shown.map((p) => <ProjectCard key={p.id} project={p} />)}</div>
         : (
           <Table columns={[{ label: "Project", className: "flex-1" }, { label: "Recommended by", className: "w-[240px]" }, { label: "TRUST", className: "w-[90px] text-right" }]}>
             {shown.map((p) => (
@@ -169,11 +212,12 @@ export function ProjectsTab() {
                   <div className="min-w-0"><p className="flex items-center gap-[4px] truncate text-[14px] font-semibold">{p.name}{p.checked && <CheckMark className="size-[14px]" />}</p><p className="truncate text-[12px] text-[#98a0b4]">{hostOf(p.url)}</p></div>
                 </div>
                 <div className="md:w-[240px]"><RecommendedBy project={p} /></div>
-                <span className="text-[13px] font-semibold md:w-[90px] md:text-right">{trustAmount(p.staked)}</span>
+                <span className="md:w-[90px] md:text-right"><TrustChip value={p.staked} /></span>
               </div>
             ))}
           </Table>
         )}
+    </div>
     </div>
   );
 }
@@ -183,24 +227,16 @@ export function MyProfileTab() {
   const g = useGraph();
   if (!g.me) return <ConnectFirst what="your profile: your Nexura score, contributions, opinions about you and your network" />;
   return (
-    <div className="grid gap-[16px] lg:grid-cols-[minmax(0,1fr)_320px]">
-      <div className="min-w-0 rounded-[28px] bg-white/60">
-        <PersonPanelBody key={g.me} address={g.me} />
-      </div>
-      <aside className="space-y-[12px]">
-        <MyActions />
-        <MyInvites />
-        <Suggested />
-      </aside>
-    </div>
+    <PersonPanelBody key={g.me} address={g.me} page market={<MarketRow term={accountAtomId(g.me)} req={null} />} aside={<><HistoryCard person={g.me} /><MyActions /><MyInvites /><Suggested /></>} />
   );
 }
 
 function MyActions() {
   const g = useGraph();
+  const stake = useStake();
   const { busy, run } = useAction();
   const act = useLoad(async () => (g.me ? getActivity(g.me) : null), [g.me]);
-  if (!act.data) return null;
+  if (!act.data || (!act.data.listed.length && !act.data.recommended.length)) return null;
   const a = act.data;
   return (
     <div className={`${TILE} p-[14px]`}>
@@ -214,9 +250,9 @@ function MyActions() {
           ))}
           {a.recommended.map((x) => (
             <div key={`r${x.tripleId}`} className="flex items-center gap-[8px] px-[4px] py-[3px]">
-              <button type="button" onClick={() => g.openProject(x.id)} className="min-w-0 flex-1 truncate text-left text-[13px] font-semibold hover:text-[#8a3ffc]">{x.name}</button>
+              <button type="button" onClick={() => g.openProject(x.id)} className="min-w-0 flex-1 truncate text-left text-[13px] font-semibold hover:text-[#1c2533]">{x.name}</button>
               <span className="text-[11px] text-[#98a0b4]">{trustAmount(x.staked)} TRUST</span>
-              <GhostButton small busy={busy === x.tripleId} onClick={() => run(x.tripleId, () => withdraw(x.tripleId), "Recommendation withdrawn", () => { void act.reload(); g.refresh(); })}>Withdraw</GhostButton>
+              <GhostButton small onClick={() => stake.recommend({ id: x.id, name: x.name, image: x.image }, () => void act.reload(), "sell")}>Sell</GhostButton>
             </div>
           ))}
         </div>

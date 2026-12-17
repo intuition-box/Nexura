@@ -477,7 +477,7 @@ export const joinCampaign = async (req: GlobalRequest, res: GlobalResponse) => {
 		// Anyone can join and earn XP: the campaign's maximum only limits TRUST reward places
 		// (first come, first served at claim time), never who can take part
 
-		const joinResult = await campaignCompleted.updateOne(
+		const joinResult = await (campaignCompleted as any).updateOne(
 			{ user: userId, campaign: id },
 			{ $setOnInsert: { user: userId, campaign: id } },
 			{ upsert: true }

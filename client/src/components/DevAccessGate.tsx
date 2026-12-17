@@ -1,5 +1,6 @@
 "use client";
 
+import { walletLoginMessage } from "@/lib/utils";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useAccount, useDisconnect, useSignMessage } from "wagmi";
 import { useConnectModal } from "@rainbow-me/rainbowkit";
@@ -44,7 +45,7 @@ export const devAccessApi = async <T,>(path: string, init?: RequestInit): Promis
  * signature both logs the wallet in and proves it to the whitelist check.
  */
 const signInToNexura = async (address: string, signMessage: (args: { message: string }) => Promise<string>) => {
-  const message = `Nexura Wallet Login\nAddress: ${address}\nNonce: ${Date.now()}`;
+  const message = walletLoginMessage(address);
   const signature = await signMessage({ message });
   const res = await fetch(`${BACKEND_URL}/api/user/sign-in`, {
     method: "POST",
@@ -83,18 +84,10 @@ export default function DevAccessGate({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  // Disconnecting the wallet (after it was connected on this page) ends the test-app pass
-  const { isConnected } = useAccount();
-  const wasConnected = useRef(false);
-  useEffect(() => {
-    if (isConnected) { wasConnected.current = true; return; }
-    if (wasConnected.current) { wasConnected.current = false; setDevAccessToken(null); setRole(null); }
-  }, [isConnected]);
-
   useEffect(() => {
     if (!DEV_ACCESS_ON) return;
     check();
-    const onDenied = () => setRole(null);
+    const onDenied = () => { void check(); };
     window.addEventListener(DEV_ACCESS_DENIED_EVENT, onDenied);
     return () => window.removeEventListener(DEV_ACCESS_DENIED_EVENT, onDenied);
   }, [check]);

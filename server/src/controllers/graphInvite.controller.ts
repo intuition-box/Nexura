@@ -90,7 +90,7 @@ export const payInvite = async (req: GlobalRequest, res: GlobalResponse) => {
     const invite = await graphInvite.findOneAndUpdate(
       { campaign: cid, invitee, inviter },
       { $set: { status: "paid", amount: formatEther(tx.value), txHash: txHash.toLowerCase(), paidAt: new Date() }, $setOnInsert: { campaign: cid, invitee, inviter } },
-      { upsert: true, new: true },
+      { upsert: true, returnDocument: "after" },
     ).lean();
     res.status(OK).json({ invite });
   } catch (error: any) {
@@ -109,7 +109,10 @@ export const listInvites = async (req: GlobalRequest, res: GlobalResponse) => {
     const where: Record<string, unknown> = {};
     if (address) where.$or = [{ inviter: address }, { invitee: address }];
     if (idOk(cid)) where.campaign = cid;
-    const invites = await graphInvite.find(where).sort({ createdAt: -1 }).limit(500).select("campaign inviter invitee status amount txHash paidAt createdAt").lean();
+    const all = await graphInvite.find(where).sort({ createdAt: -1 }).limit(500).select("campaign inviter invitee status amount txHash paidAt createdAt").lean() as any[];
+    // Paid invites are on-chain anyway; unpaid ones are shown only to the two people in them
+    const viewer = req.id ? lower(((await user.findById(req.id).select("address").lean()) as any)?.address) : "";
+    const invites = all.filter((i) => i.status === "paid" || (!!viewer && (i.inviter === viewer || i.invitee === viewer)));
     res.status(OK).json({ invites, settings: inviteSettings() });
   } catch (error: any) {
     logger.error(`listInvites: ${error?.message}`);
@@ -126,7 +129,7 @@ export const checkInvite = async (req: GlobalRequest, res: GlobalResponse) => {
     const no = (reason: string) => res.status(OK).json({ ok: false, reason });
     if (invitee === inviter) return void no("You can't invite yourself");
     if (!(await openCampaign(cid as string))) return void no("This opportunity is closed");
-    const taken = await graphInvite.findOne({ campaign: cid, invitee }).lean() as any;
+    const taken = await (graphInvite as any).findOne({ campaign: cid, invitee }).lean() as any;
     if (taken && taken.inviter !== inviter) return void no("Someone else already invited this person");
     if (taken?.status === "paid") return void no("You already invited this person");
     if (!taken && !(await isNewcomer(invitee))) return void no(NOT_NEW);

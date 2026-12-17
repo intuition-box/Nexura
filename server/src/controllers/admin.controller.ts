@@ -359,7 +359,7 @@ export const rewardXp = async (req: GlobalRequest, res: GlobalResponse) => {
       const level = await updateLevel(userExists);
 
       await user.updateOne({ address: lowerAddress }, { $inc: { xp: xpAmount, eventsWon: 1 }, $set: { level } });
-			await xpLog.create({
+			await (xpLog as any).create({
 				address: lowerAddress,
 				amount: xpAmount,
 				status: "success",
@@ -369,7 +369,7 @@ export const rewardXp = async (req: GlobalRequest, res: GlobalResponse) => {
       });
 
 		} else {
-			await xpLog.create({
+			await (xpLog as any).create({
 				address: lowerAddress,
         amount: xpAmount,
 				status: "failed",
@@ -1097,7 +1097,7 @@ export const searchUserXpHistory = async (req: GlobalRequest, res: GlobalRespons
       query.address = String(address).trim().toLowerCase();
     }
     if (username) {
-      query.username = { $regex: String(username).trim(), $options: "i" };
+      query.username = { $regex: String(username).trim().slice(0, 64).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" };
     }
 
     const history = await xpLog.find(query).sort({ timestamp: -1 }).limit(100).lean();
@@ -1299,7 +1299,7 @@ export const banCreator = async (req: GlobalRequest, res: GlobalResponse) => {
 			return;
 		}
 
-		await bannedUser.create({ userId: ownerId, walletAddress: ownerAddress });
+		await (bannedUser as any).create({ userId: ownerId, walletAddress: ownerAddress });
 		res.status(OK).json({ message: "creator banned" });
 	} catch (error) {
 		logger.error(error);
@@ -1558,7 +1558,7 @@ export const getStudioCampaigns = async (_req: GlobalRequest, res: GlobalRespons
     const { systemHubIds, adminManagedHubIds } = await getSystemHubIds();
     const excludeHubs = [...systemHubIds, ...adminManagedHubIds];
 
-    const campaigns = await campaignModel
+    const campaigns = await (campaignModel as any)
       .find({ status: { $ne: "Deleted" }, deletedAt: null, hub: { $nin: excludeHubs } })
       .populate({ path: "hub", select: "name logo" })
       .sort({ createdAt: -1 })
@@ -1603,7 +1603,7 @@ export const deleteStudioCampaign = async (req: GlobalRequest, res: GlobalRespon
     const updated = await campaignModel.findByIdAndUpdate(
       id,
       { status: "Deleted", deletedAt: new Date() },
-      { new: true }
+      { returnDocument: "after" }
     );
 
     if (!updated) {
@@ -1623,7 +1623,7 @@ export const getDeletedStudioCampaigns = async (_req: GlobalRequest, res: Global
     const { systemHubIds, adminManagedHubIds } = await getSystemHubIds();
     const excludeHubs = [...systemHubIds, ...adminManagedHubIds];
 
-    const campaigns = await campaignModel
+    const campaigns = await (campaignModel as any)
       .find({ status: "Deleted", hub: { $nin: excludeHubs } })
       .populate({ path: "hub", select: "name logo" })
       .sort({ deletedAt: -1, createdAt: -1 })
@@ -1692,7 +1692,7 @@ export const restoreStudioCampaign = async (req: GlobalRequest, res: GlobalRespo
         status: targetStatus, 
         $unset: { deletedAt: "" } 
       },
-      { new: true }
+      { returnDocument: "after" }
     );
 
     if (!updated) {
@@ -1733,7 +1733,7 @@ export const getStudioQuests = async (_req: GlobalRequest, res: GlobalResponse) 
     const { systemUserHubIds, adminManagedUserHubIds } = await getSystemHubIds();
     const excludeHubs = [...systemUserHubIds, ...adminManagedUserHubIds];
 
-    const quests = await quest
+    const quests = await (quest as any)
       .find({ creatorModel: { $in: ["project", "user"] }, status: { $ne: "Deleted" }, hub: { $nin: excludeHubs } })
       .populate({ path: "hub", select: "name logo" })
       .sort({ createdAt: -1 })
@@ -1824,7 +1824,7 @@ export const deleteStudioQuest = async (req: GlobalRequest, res: GlobalResponse)
     const updated = await quest.findByIdAndUpdate(
       id,
       { status: "Deleted", deletedAt: new Date() },
-      { new: true }
+      { returnDocument: "after" }
     );
 
     if (!updated) {
@@ -1844,7 +1844,7 @@ export const getDeletedStudioQuests = async (_req: GlobalRequest, res: GlobalRes
     const { systemUserHubIds, adminManagedUserHubIds } = await getSystemHubIds();
     const excludeHubs = [...systemUserHubIds, ...adminManagedUserHubIds];
 
-    const quests = await quest
+    const quests = await (quest as any)
       .find({ status: "Deleted", hub: { $nin: excludeHubs } })
       .populate({ path: "hub", select: "name logo" })
       .sort({ deletedAt: -1, createdAt: -1 })
@@ -1902,7 +1902,7 @@ export const restoreStudioQuest = async (req: GlobalRequest, res: GlobalResponse
     const updated = await quest.findByIdAndUpdate(
       id,
       { status: targetStatus, deletedAt: null },
-      { new: true }
+      { returnDocument: "after" }
     );
 
     if (!updated) {
@@ -1954,7 +1954,7 @@ export const deleteStudioLesson = async (req: GlobalRequest, res: GlobalResponse
     const updated = await lesson.findByIdAndUpdate(
       id,
       { deletedAt: new Date() },
-      { new: true }
+      { returnDocument: "after" }
     );
 
     if (!updated) {
@@ -2026,7 +2026,7 @@ export const restoreStudioLesson = async (req: GlobalRequest, res: GlobalRespons
     const updated = await lesson.findByIdAndUpdate(
       id,
       { deletedAt: null },
-      { new: true }
+      { returnDocument: "after" }
     );
 
     if (!updated) {

@@ -1,6 +1,7 @@
 /** THROWAWAY OTP repro for lead diagnosis. Run: bun qa-otp-repro.mjs (from server dir so .env loads).
  * Reproduces the 4 OTP-send paths and reads the otps collection back from Mongo. Safe to delete. */
 import mongoose from 'mongoose';
+import { randomBytes } from 'node:crypto';
 
 const API = 'http://localhost:5600/api';
 const SUF = Date.now().toString(16);
@@ -26,7 +27,7 @@ async function readOtp(email) {
 
 async function signup(page, label) {
   const email = `qa-otp-${label}-${SUF}@nexura-qa.test`;
-  const password = 'QaTest1234!';
+  const password = process.env.QA_PASSWORD || `Qa-${randomBytes(12).toString("base64url")}!`;
   const name = `QA OTP ${label} ${SUF}`;
   const v = await call('POST', `/hub-auth/validate-email?email=${encodeURIComponent(email)}&page=${page}`);
   let code = null;

@@ -1,7 +1,7 @@
 import { defineChain } from "viem";
 import { getNetwork } from "./runtimeNetwork";
 
-const intuitionMainnet = defineChain({
+export const intuitionMainnet = defineChain({
   id: 1155,
   name: "Intuition Mainnet",
   nativeCurrency: {
@@ -19,7 +19,7 @@ const intuitionMainnet = defineChain({
   },
 });
 
-const intuitionTestnet = defineChain({
+export const intuitionTestnet = defineChain({
   id: 13579,
   name: "Intuition Testnet",
   nativeCurrency: {

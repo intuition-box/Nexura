@@ -1,7 +1,9 @@
 "use client";
 
+import { safeHref } from "@/lib/utils";
+import { graphChain, graphMultivault, graphSymbol } from "@/lib/socialGraph/network";
 import { useMemo, useState } from "react";
-import { CalendarClock, Copy, ExternalLink, Users } from "lucide-react";
+import { CalendarClock, Check, Copy, ExternalLink, Gift, Lock, Users } from "lucide-react";
 import { isAddress } from "viem";
 import { useToast } from "@/hooks/use-toast";
 import { readUrlParam } from "@/hooks/use-url-state";
@@ -10,7 +12,7 @@ import { apiRequestV2 } from "@/lib/queryClient";
 import { inviteToCampaign } from "@/lib/socialGraph/actions";
 import { acceptInvite, campaignPeople, getAmbassadorEarnings, getInvites, graphConfig, type CampaignPerson } from "@/lib/socialGraph/graph";
 import { useGraph } from "./context";
-import { PersonName, PersonRow, TrustedBadge } from "./parts";
+import { Balance, PersonName, PersonRow, TrustedBadge, useFunds } from "./parts";
 import {
   Avatar, CARD, Chip, Empty, GhostButton, INNER, INPUT, ListBar, Loading, Notice, PrimaryButton, SectionTitle, TILE,
   campaignReward, displayName, useAction, useLoad, useScores, type CampaignSummary, type Option, type View,
@@ -95,11 +97,12 @@ function Qualifies({ c, mine }: { c: CampaignSummary; mine: number | null }) {
 }
 
 export function Cover({ c, className = "" }: { c: CampaignSummary; className?: string }) {
-  const [broken, setBroken] = useState(false);
-  const src = c.projectCoverImage || "";
+  const sources = [c.projectCoverImage, c.hubInfo?.logo, c.project_image].filter((x): x is string => !!x).map((x) => x.replace(/^ipfs:\/\//, "https://ipfs.io/ipfs/"));
+  const [tried, setTried] = useState(0);
+  const src = sources[tried];
   return (
     <div className={`relative overflow-hidden bg-[linear-gradient(135deg,#f1ebff_0%,#e2d6ff_55%,#d6e6ff_100%)] ${className}`}>
-      {src && !broken && <img src={src.replace(/^ipfs:\/\//, "https://ipfs.io/ipfs/")} alt="" onError={() => setBroken(true)} className="absolute inset-0 h-full w-full object-cover" />}
+      {src && <img key={src} src={src} alt="" onError={() => setTried((n) => n + 1)} className="absolute inset-0 h-full w-full object-cover" />}
     </div>
   );
 }
@@ -143,28 +146,33 @@ export function CampaignCard({ c, mine }: { c: CampaignSummary; mine: number | n
   const g = useGraph();
   const need = needed(c);
   const retention = c.rewardsConfig?.retentionRequirementPct;
+  const short = need > 0 && mine != null && mine < need;
   return (
-    <button type="button" onClick={() => g.openCampaign(c._id)} className={`${TILE} group flex flex-col overflow-hidden text-left transition hover:border-[rgba(138,63,252,0.4)] hover:shadow-[0_10px_24px_rgba(28,37,51,0.08)]`}>
+    <button type="button" onClick={() => g.openCampaign(c._id)} className={`${TILE} group flex flex-col overflow-hidden text-left transition hover:border-[rgba(28,37,51,0.2)] hover:shadow-[0_10px_24px_rgba(28,37,51,0.08)]`}>
       <div className="relative">
-        <Cover c={c} className="aspect-[2/1] w-full" />
-        <span className="absolute left-[10px] top-[10px] rounded-[40px] bg-white/90 px-[8px] py-[3px] backdrop-blur"><StatusDot c={c} /></span>
-        {c.joined && <span className="absolute right-[10px] top-[10px] rounded-[40px] bg-[#8b3efe] px-[8px] py-[3px] text-[11px] font-semibold text-white">Joined</span>}
+        <Cover c={c} className="aspect-[2.4/1] w-full transition group-hover:brightness-105" />
+        <span className="absolute left-[8px] top-[8px] rounded-[40px] bg-white/90 px-[7px] py-[2px] backdrop-blur"><StatusDot c={c} /></span>
+        {c.joined && <span className="absolute right-[8px] top-[8px] rounded-[40px] bg-[#1c2533] px-[7px] py-[2px] text-[10px] font-semibold text-white">Joined</span>}
       </div>
-      <div className="flex flex-1 flex-col p-[14px]">
-        <div className="flex items-center gap-[8px]">
-          <Avatar image={logo(c)} name={projectName(c) || c.title} seed={c._id} size={28} square />
-          <div className="min-w-0">
-            <p className="truncate text-[13px] font-semibold text-[#1c2533]">{hosts(c) || "Nexura"}</p>
-            <p className="truncate text-[11px] text-[#98a0b4]">{(c.participants ?? 0).toLocaleString()} joined · {when(c) || "Open"}</p>
-          </div>
+      <div className="flex flex-1 flex-col px-[12px] pb-[12px] pt-[10px]">
+        <div className="flex min-w-0 items-center gap-[6px] text-[11px] text-[#98a0b4]">
+          <Avatar image={logo(c)} name={projectName(c) || c.title} seed={c._id} size={18} square />
+          <span className="truncate font-semibold text-[#3d485c]">{hosts(c) || "Nexura"}</span>
+          <span className="shrink-0">· {when(c) || "Open"}</span>
         </div>
-        <h3 className="mt-[10px] line-clamp-1 text-[15px] font-semibold group-hover:text-[#8a3ffc]">{c.title}</h3>
-        {(c.sub_title || c.description) && <p className="line-clamp-1 text-[12px] text-[#69728a]">{c.sub_title || c.description}</p>}
-        <dl className="mt-auto grid grid-cols-3 gap-[8px] border-t-[0.833px] border-[rgba(28,37,51,0.07)] pt-[10px] mt-[12px] text-[12px]">
-          <div className="min-w-0"><dt className="text-[10px] text-[#98a0b4]">Reward</dt><dd className="truncate font-semibold">{reward(c)}</dd></div>
-          <div><dt className="text-[10px] text-[#98a0b4]">Score</dt><dd className={`font-semibold ${need && mine != null ? (mine >= need ? "text-[#0b8a6a]" : "text-[#c2414a]") : ""}`}>{scoreText(c)}</dd></div>
-          <div><dt className="text-[10px] text-[#98a0b4]">Retention</dt><dd className="font-semibold">{retention ? `${retention}%+` : "Any"}</dd></div>
-        </dl>
+        <h3 className="mt-[6px] line-clamp-1 text-[14px] font-semibold leading-[19px]">{c.title}</h3>
+        <div className="mt-auto flex flex-wrap items-center gap-[5px] pt-[10px]">
+          <span className="inline-flex items-center gap-[4px] rounded-full bg-[#8b3efe] px-[8px] py-[3px] text-[11px] font-semibold text-white"><Gift className="size-[11px]" />{reward(c)}</span>
+          {need > 0 && (
+            <span title={mine != null ? `Your Nexura score is ${mine}%` : undefined}
+              className={`inline-flex items-center gap-[3px] rounded-full px-[8px] py-[3px] text-[11px] font-semibold ${short ? "bg-[rgba(228,84,91,0.1)] text-[#c2414a]" : mine != null ? "bg-[rgba(15,179,138,0.12)] text-[#0b8a6a]" : "bg-[#f1f2f6] text-[#3d485c]"}`}>
+              {short ? <Lock className="size-[10px]" /> : mine != null ? <Check className="size-[10px]" /> : null}Score {need}%+
+            </span>
+          )}
+          {!!retention && <span className="rounded-full bg-[#f1f2f6] px-[8px] py-[3px] text-[11px] font-semibold text-[#3d485c]">Retention {retention}%+</span>}
+          {!need && !retention && <span className="rounded-full bg-[#f1f2f6] px-[8px] py-[3px] text-[11px] font-medium text-[#69728a]">Open to all</span>}
+          <span className="ml-auto inline-flex items-center gap-[3px] text-[11px] text-[#98a0b4]"><Users className="size-[11px]" />{(c.participants ?? 0).toLocaleString()}</span>
+        </div>
       </div>
     </button>
   );
@@ -180,7 +188,7 @@ function CampaignLine({ c, mine }: { c: CampaignSummary; mine: number | null }) 
         <span className="absolute -bottom-[6px] -right-[6px] z-10 rounded-[10px] bg-white p-[2px]"><Avatar image={logo(c)} name={projectName(c) || c.title} seed={c._id} size={24} square /></span>
       </div>
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-[8px]"><h3 className="truncate text-[14px] font-semibold group-hover:text-[#8a3ffc]">{c.title}</h3>{c.joined && <span className="text-[11px] font-semibold text-[#6e2bd8]">Joined</span>}</div>
+        <div className="flex items-center gap-[8px]"><h3 className="truncate text-[14px] font-semibold group-hover:text-[#1c2533]">{c.title}</h3>{c.joined && <span className="text-[11px] font-semibold text-[#6e2bd8]">Joined</span>}</div>
         <p className="truncate text-[12px] text-[#98a0b4]">{hosts(c)}</p>
       </div>
       <div className="hidden text-[12px] text-[#69728a] md:block"><Facts c={c} mine={mine} /></div>
@@ -192,7 +200,7 @@ function CampaignLine({ c, mine }: { c: CampaignSummary; mine: number | null }) 
 type Task = { _id: string; quest?: string; tag?: string; stage?: string; done?: boolean };
 type Detail = { campaignQuests?: Task[]; joined?: boolean; rewardEligibility?: { eligible?: boolean; claimed?: boolean; reason?: string } | null; hubInfo?: CampaignSummary["hubInfo"] };
 const TAG: Record<string, string> = { follow: "Follow on X", like: "Like a post", retweet: "Repost", comment: "Comment", discord: "Discord", portal: "Visit", feedback: "Feedback", quiz: "Quiz", proof: "Proof", telegram: "Telegram" };
-const linkOf = (v?: string, base = "") => (!v ? "" : /^https?:\/\//i.test(v) ? v : `${base}${v.replace(/^@/, "")}`);
+const linkOf = (v?: string, base = "https://") => safeHref(v?.replace(/^@/, ""), base) ?? "";
 const Section = ({ title, right, children }: { title: string; right?: React.ReactNode; children: React.ReactNode }) => (
   <section className="border-t-[0.833px] border-[rgba(28,37,51,0.08)] px-[20px] py-[14px]">
     <div className="mb-[8px] flex items-baseline justify-between gap-[10px]"><h3 className="text-[13px] font-semibold">{title}</h3>{right && <span className="text-[12px] text-[#69728a]">{right}</span>}</div>
@@ -232,7 +240,7 @@ export function OpportunityDetail({ id }: { id: string }) {
         <div className="flex items-end gap-[10px]">
           <div className="relative z-10 -mt-[20px] shrink-0 rounded-[12px] bg-white p-[2px] shadow-[0_2px_8px_rgba(28,37,51,0.12)]"><Avatar image={hub.logo || logo(c)} name={projectName(c) || c.title} seed={c._id} size={38} square /></div>
           <div className="min-w-0 pb-[1px]">
-            {project ? <button type="button" onClick={() => g.openProject(project.id)} className="truncate text-[12px] font-semibold text-[#1c2533] hover:text-[#8a3ffc]">{hosts(c)}</button>
+            {project ? <button type="button" onClick={() => g.openProject(project.id)} className="truncate text-[12px] font-semibold text-[#1c2533] hover:text-[#1c2533]">{hosts(c)}</button>
               : <p className="truncate text-[12px] font-semibold text-[#1c2533]">{hosts(c) || "Nexura"}</p>}
           </div>
         </div>
@@ -297,7 +305,7 @@ export function OpportunityDetail({ id }: { id: string }) {
 
       {links.length > 0 && (
         <div className="flex flex-wrap gap-[12px] border-t-[0.833px] border-[rgba(28,37,51,0.08)] px-[18px] py-[12px] text-[12px] text-[#69728a]">
-          {links.map((l) => <a key={l.label} href={l.href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-[3px] hover:text-[#8a3ffc]">{l.label}<ExternalLink className="size-[10px]" /></a>)}
+          {links.map((l) => <a key={l.label} href={l.href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-[3px] hover:text-[#1c2533]">{l.label}<ExternalLink className="size-[10px]" /></a>)}
         </div>
       )}
     </div>
@@ -361,6 +369,7 @@ function InviteSection({ c, people }: { c: CampaignSummary; people: CampaignPers
   const invites = useLoad(async () => (g.me ? (await getInvites({ address: g.me, campaign: c._id })).filter((i) => i.inviter === g.me) : []), [g.me, c._id]);
   const [who, setWho] = useState("");
   const [amount, setAmount] = useState("");
+  const funds = useFunds(amount || (limits?.min ?? ""));
   const status = new Map(people.map((p) => [p.address, p.finished ? "Finished" : "Joined"]));
 
   if (!g.me) return (
@@ -384,10 +393,10 @@ function InviteSection({ c, people }: { c: CampaignSummary; people: CampaignPers
         <>
           <div className="flex flex-wrap items-center gap-[8px]">
             <input className={`${INPUT} !h-[40px] min-w-[180px] flex-1`} value={who} onChange={(e) => setWho(e.target.value.trim())} placeholder="Wallet address to invite" aria-label="Wallet address to invite" />
-            <input className={`${INPUT} !h-[40px] !w-[110px]`} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={`${limits.min} TRUST`} inputMode="decimal" aria-label="TRUST to pay" />
-            <PrimaryButton small busy={busy === `pay:${who}`} disabled={!isAddress(who)} onClick={() => pay(who)}>Pay &amp; invite</PrimaryButton>
+            <input className={`${INPUT} !h-[40px] !w-[110px]`} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={`${limits.min} ${graphSymbol()}`} inputMode="decimal" aria-label="Amount to pay" />
+            <PrimaryButton small busy={busy === `pay:${who}`} disabled={!isAddress(who) || funds.over} onClick={() => pay(who)}>Pay &amp; invite</PrimaryButton>
           </div>
-          <p className="text-[12px] text-[#69728a]">You pay {limits.min} to {limits.max} TRUST. It goes to the person you invite to cover their gas.</p>
+          <p className="text-[12px] text-[#69728a]">You pay {limits.min} to {limits.max} {graphSymbol()}. It goes to the person you invite to cover their gas. <Balance /></p>
         </>
       )}
       {list.length > 0 && (
@@ -448,7 +457,7 @@ export function MyInvites() {
           {list.map((i) => {
             const st = state(i.campaign, i.invitee);
             return (
-              <button key={i._id} type="button" onClick={() => g.openCampaign(i.campaign)} className="flex w-full items-center gap-[8px] py-[6px] text-left text-[12px] hover:text-[#8a3ffc]">
+              <button key={i._id} type="button" onClick={() => g.openCampaign(i.campaign)} className="flex w-full items-center gap-[8px] py-[6px] text-left text-[12px] hover:text-[#1c2533]">
                 <span className="min-w-0 flex-1 truncate"><b className="font-semibold">{displayName(i.invitee)}</b> · {g.campaigns.get(i.campaign)?.title ?? "an opportunity"}</span>
                 <Chip tone={st === true ? "good" : st === false ? "brand" : i.status === "paid" ? "plain" : "bad"}>{st === true ? "Finished" : st === false ? "Joined" : i.status === "paid" ? "Invited" : "Waiting for you"}</Chip>
               </button>

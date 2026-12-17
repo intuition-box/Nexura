@@ -733,7 +733,7 @@ export const claimDepositXp = async (
     const paid = await user.findOneAndUpdate(
       { _id: trustUser._id, dailyTrustXpDate: { $ne: exactDate } },
       { $set: { dailyTrustXpDate: exactDate }, $inc: { xp: depositXp } },
-      { new: true }
+      { returnDocument: "after" }
     );
     if (!paid) {
       res
@@ -2032,7 +2032,29 @@ export const updateClaimsCreated = async (
   }
 };
 
+// Public and expensive: one shared result, recomputed at most once a minute
+let analyticsCache: { at: number; status: number; body: unknown } | null = null;
+let analyticsRun: Promise<{ status: number; body: unknown }> | null = null;
+
 export const getAnalytics = async (req: GlobalRequest, res: GlobalResponse) => {
+  if (analyticsCache && Date.now() - analyticsCache.at < 60_000) {
+    res.status(analyticsCache.status).json(analyticsCache.body);
+    return;
+  }
+  analyticsRun ??= new Promise<{ status: number; body: unknown }>((resolve) => {
+    let status = 200;
+    const capture: any = {
+      status(code: number) { status = code; return capture; },
+      json(body: unknown) { resolve({ status, body }); return capture; },
+    };
+    computeAnalytics(req, capture).catch((error) => { logger.error(error); resolve({ status: 500, body: { error: "error fetching analytics" } }); });
+  }).finally(() => { analyticsRun = null; });
+  const out = await analyticsRun;
+  if (out.status === 200) analyticsCache = { at: Date.now(), ...out };
+  res.status(out.status).json(out.body);
+};
+
+const computeAnalytics = async (req: GlobalRequest, res: GlobalResponse) => {
   try {
     const usersFound = await user
       .find()
@@ -2437,7 +2459,7 @@ export const claimStreakReward = async (req: GlobalRequest, res: GlobalResponse)
     const paid = await user.findOneAndUpdate(
       { _id: req.id, $or: [{ dayCount: { $lt: dayCount } }, { dayCount: null }] },
       { $inc: { xp: streakReward }, $set: { dayCount } },
-      { new: true }
+      { returnDocument: "after" }
     );
     if (!paid) {
       res
@@ -3168,7 +3190,7 @@ export const claimReferreralReward = async (
     const paid = await user.findOneAndUpdate(
       { _id: referrer._id, refRewardClaimed: { $ne: true }, ...fromTier },
       { $set: { tier, ...(tier === 3 ? { refRewardClaimed: true } : {}) }, $inc: { xp: xpGiven } },
-      { new: true }
+      { returnDocument: "after" }
     );
     if (!paid) {
       res.status(BAD_REQUEST).json({ error: "referrer reward claimed" });

@@ -1,5 +1,6 @@
 "use client";
 
+import { safeHref } from "@/lib/utils";
 import { useEffect, useState } from "react";
 import { useLiveRefresh } from "../../hooks/use-live-refresh";
 import { useRouter } from "next/navigation";
@@ -148,8 +149,8 @@ export default function CampaignPreview() {
                   <div className="min-w-0">
                     <p className="text-sm font-medium break-words">{q.quest || type || "Task"}</p>
                     {type && q.quest !== type && <p className="text-xs text-[#98a0b4]">{type}</p>}
-                    {q.link && (
-                      <a href={q.link} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs text-[#6e2bd8] hover:underline break-all mt-0.5">
+                    {safeHref(q.link) && (
+                      <a href={safeHref(q.link)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs text-[#6e2bd8] hover:underline break-all mt-0.5">
                         <ExternalLink className="w-3 h-3 shrink-0" /> {q.link}
                       </a>
                     )}
