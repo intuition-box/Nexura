@@ -359,12 +359,10 @@ export const fetchServers = async (req: GlobalRequest, res: GlobalResponse) => {
 	}
 }
 
-/** Only the browser's own random value (letters, digits, - and _) is passed back. */
 export const oauthState = (v: unknown) => (typeof v === "string" && /^[A-Za-z0-9_-]{16,128}$/.test(v) ? v : "");
 
 const CLAIM_WINDOW_MS = 60 * 60 * 1000;
 
-/** The Discord connection, if it belongs to this Studio admin. The first admin to open a fresh one (within an hour) becomes its owner. */
 export async function ownDiscordSession(sessionId: unknown, adminId: unknown): Promise<any | null> {
 	if (typeof sessionId !== "string" || !mongoose.Types.ObjectId.isValid(sessionId) || !adminId) return null;
 	const owner = String(adminId);
@@ -915,7 +913,6 @@ export const userHubResetPassword = async (req: GlobalRequest, res: GlobalRespon
 		const hashedPassword = await hashPassword(password);
 
 		adminExists.password = hashedPassword;
-		// Signs out every other session
 		(adminExists as any).passwordChangedAt = passwordChangeMark();
 		await adminExists.save();
 

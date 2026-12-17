@@ -129,7 +129,6 @@ export const publishAdminCampaign = async (req: GlobalRequest, res: GlobalRespon
             },
           },
         ],
-        // An update pipeline: Mongoose 9 asks for this to be allowed explicitly
         { updatePipeline: true } as any
       );
     }
