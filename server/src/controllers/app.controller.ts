@@ -2032,7 +2032,6 @@ export const updateClaimsCreated = async (
   }
 };
 
-// Public and expensive: one shared result, recomputed at most once a minute
 let analyticsCache: { at: number; status: number; body: unknown } | null = null;
 let analyticsRun: Promise<{ status: number; body: unknown }> | null = null;
 

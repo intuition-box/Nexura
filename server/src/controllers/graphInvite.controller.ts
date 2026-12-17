@@ -110,7 +110,6 @@ export const listInvites = async (req: GlobalRequest, res: GlobalResponse) => {
     if (address) where.$or = [{ inviter: address }, { invitee: address }];
     if (idOk(cid)) where.campaign = cid;
     const all = await graphInvite.find(where).sort({ createdAt: -1 }).limit(500).select("campaign inviter invitee status amount txHash paidAt createdAt").lean() as any[];
-    // Paid invites are on-chain anyway; unpaid ones are shown only to the two people in them
     const viewer = req.id ? lower(((await user.findById(req.id).select("address").lean()) as any)?.address) : "";
     const invites = all.filter((i) => i.status === "paid" || (!!viewer && (i.inviter === viewer || i.invitee === viewer)));
     res.status(OK).json({ invites, settings: inviteSettings() });
