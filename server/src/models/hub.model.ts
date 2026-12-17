@@ -248,6 +248,11 @@ const userHubAdminSchema = new mongoose.Schema({
   pendingTxHash: {
     type: String,
     default: null,
+  },
+  // Sessions issued before this stop working
+  passwordChangedAt: {
+    type: Date,
+    default: null,
   }
 }, { timestamps: true });
 

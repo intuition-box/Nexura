@@ -33,7 +33,7 @@ const applyHubDefaults = async (hubId: string, ownerId: string) => {
         superAdmin: ownerId,
       },
     },
-    { new: true }
+    { returnDocument: "after" }
   );
 
   if (!updatedHub) {

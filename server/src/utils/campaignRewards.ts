@@ -55,7 +55,7 @@ async function openStagesDone(userId: unknown, c: any, join: any): Promise<boole
   const quests = await campaignQuest.find({ campaign: c._id }).select("_id stage").lean() as any[];
   const stages = buildCampaignStages(c, quests);
   if (!stages.length) return false;
-  const done = await campaignQuestCompleted.find({ user: userId, campaign: c._id, done: true }).select("campaignQuest updatedAt").lean() as any[];
+  const done = await (campaignQuestCompleted as any).find({ user: userId, campaign: c._id, done: true }).select("campaignQuest updatedAt").lean() as any[];
   const doneMap = new Map(done.map(d => [String(d.campaignQuest), doneAt(d)]));
   const now = Date.now();
   const open = scoreCampaignRetention(stages, doneMap, new Date(join.createdAt ?? now).getTime(), now).history
@@ -78,7 +78,7 @@ export async function checkTrustEligibility(userId: unknown, campaignId: unknown
     return { hasTrustReward: false, joined: false, required: null, current: null, eligible: false, claimed: false, reason: "Sign in to see your reward progress.", token: d.token, network: d.network };
   }
   const c = await campaign.findById(campaignId).select(CAMPAIGN_FIELDS).lean() as any;
-  const join = c ? await campaignCompleted.findOne({ user: userId, campaign: campaignId }).lean() as any : null;
+  const join = c ? await (campaignCompleted as any).findOne({ user: userId, campaign: campaignId }).lean() as any : null;
   const required = nexuraScoreRequirement(c);
   const asset = campaignRewardAsset(c);
   const sym = asset.token;

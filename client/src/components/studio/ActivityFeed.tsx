@@ -1,5 +1,6 @@
 "use client";
 
+import { safeHref } from "@/lib/utils";
 import { Check } from "lucide-react";
 import type { NoticePart } from "./useProjectNotifications";
 
@@ -38,8 +39,8 @@ function Sentence({ who, parts }: { who: string; parts: NoticePart[] }) {
     <>
       <span className="font-semibold text-[#1c2533]">{who}</span>{" "}
       {parts.map((p, i) => typeof p === "string" ? <span key={i}>{p}</span>
-        : p.href ? (
-          <a key={i} href={p.href} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()} className="font-semibold text-[#8a3ffc] underline decoration-[rgba(138,63,252,0.35)] underline-offset-2 hover:decoration-[#8a3ffc]">{p.value}</a>
+        : safeHref(p.href) ? (
+          <a key={i} href={safeHref(p.href)} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()} className="font-semibold text-[#8a3ffc] underline decoration-[rgba(138,63,252,0.35)] underline-offset-2 hover:decoration-[#8a3ffc]">{p.value}</a>
         ) : <span key={i} className="font-semibold text-[#1c2533]">{p.value}</span>)}
     </>
   );

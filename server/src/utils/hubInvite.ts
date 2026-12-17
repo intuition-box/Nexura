@@ -65,7 +65,7 @@ export async function createHubInvite({ hubId, email, role, clientUrl, keepIfEma
       role: validRole,
       expiresAt: new Date(Date.now() + INVITE_TTL_MS),
     },
-    { upsert: true, new: true, setDefaultsOnInsert: true }
+    { upsert: true, returnDocument: "after", setDefaultsOnInsert: true }
   );
 
   // Use the client's origin for the invite link so it works in dev/prod

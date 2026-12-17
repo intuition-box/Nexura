@@ -1,5 +1,6 @@
 "use client";
 
+import { safeHref } from "@/lib/utils";
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { Card } from "@/components/ui/card";
@@ -881,7 +882,7 @@ export default function CampaignEnvironment() {
                   <p className="text-xs uppercase text-white/50">Socials</p>
                   {activeHubInfo.website?.trim() ? (
                     <a
-                      href={activeHubInfo.website.startsWith("http") ? activeHubInfo.website : `https://${activeHubInfo.website}`}
+                      href={safeHref(activeHubInfo.website)}
                       target="_blank"
                       rel="noreferrer"
                       className="flex items-center gap-2 text-sm text-blue-300 hover:text-blue-200 break-all"

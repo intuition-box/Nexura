@@ -1,6 +1,8 @@
 "use client";
 
+import { safeHref } from "@/lib/utils";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { RetentionLevels } from "@/components/studio/ScoreLevels";
 import { AlertTriangle, Check, CheckCircle2, ChevronDown, Clock, Copy, Inbox, Lock, Search, Users } from "lucide-react";
 import { Input } from "../ui/input";
 import { cn } from "../../lib/utils";
@@ -55,7 +57,7 @@ type Claimer = {
 
 type CampaignDetails = {
   campaign: { _id: string; title: string; status: LiveStatus; nexuraScoreRequirementPct: number | null };
-  stats: { pendingSubmissions: number; approvedSubmissions: number; rejectedSubmissions: number };
+  stats: { participants?: number; pendingSubmissions: number; approvedSubmissions: number; rejectedSubmissions: number; retention?: { total: number; levels: { min: number; count: number }[] } };
   participants: Claimer[];
   submissions: CampaignSubmission[];
 };
@@ -337,6 +339,16 @@ function CampaignView({ campaignId, refreshKey, onBack }: { campaignId: string; 
           </div>
         ))}
       </div>
+
+      {stats.retention && (stats.participants ?? 0) > 0 && (
+        <div className={cn(CARD, "mt-[20px] p-[18px]")}>
+          <div className="mb-[12px] flex items-baseline justify-between gap-[12px]">
+            <span className="text-[14px] font-semibold text-[#1c2533]">Retention of everyone who joined</span>
+            <span className="text-[12.5px] text-[#69728a]">{compact(stats.participants ?? 0)} joined</span>
+          </div>
+          <RetentionLevels retention={stats.retention} joined={stats.participants ?? 0} />
+        </div>
+      )}
 
       <div className="mt-[24px] flex gap-6 border-b-[1.25px] border-[rgba(28,37,51,0.09)]">
         {([
@@ -768,7 +780,7 @@ function ReviewDialog({ s, onClose, onDone }: { s: CampaignSubmission; onClose: 
             ) : evidence === "Link" ? (
               <div className="flex h-[48px] items-center gap-[8px] overflow-hidden rounded-[40px] border border-[#9b7cff] bg-[#f4f7ff] px-[12.667px]">
                 <span className="min-w-0 flex-1 truncate text-[13px] text-[#605d72]">{value}</span>
-                <a href={value} target="_blank" rel="noopener noreferrer" aria-label="Open link"><Icon name="external-link" size={30} /></a>
+                <a href={safeHref(value)} target="_blank" rel="noopener noreferrer" aria-label="Open link"><Icon name="external-link" size={30} /></a>
               </div>
             ) : (
               <div className="max-h-[213px] min-h-[120px] overflow-y-auto whitespace-pre-wrap break-words rounded-[40px] border border-[#9b7cff] bg-[#f4f7ff] px-[16px] py-[14px] text-[13.2px] leading-[20.46px] text-[#605d72]">

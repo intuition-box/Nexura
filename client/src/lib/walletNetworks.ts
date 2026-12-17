@@ -1,3 +1,5 @@
+import { DEV_ACCESS_ON } from "./devAccess";
+
 export type WalletNetwork = {
   id: number;
   name: string;
@@ -58,6 +60,15 @@ export const WALLET_NETWORKS: WalletNetwork[] = [
     explorer: "https://explorer.intuition.systems",
     native: { name: "Trust", symbol: "TRUST", decimals: 18 },
   },
+  ...(DEV_ACCESS_ON ? [{
+    id: 13579,
+    name: "Intuition Testnet",
+    icon: "/chains/intuition.png",
+    iconBg: "black" as const,
+    rpc: "https://testnet.rpc.intuition.systems",
+    explorer: "https://testnet.explorer.intuition.systems",
+    native: { name: "Test Trust", symbol: "tTRUST", decimals: 18 },
+  }] : []),
   {
     id: 4663,
     name: "Robinhood",

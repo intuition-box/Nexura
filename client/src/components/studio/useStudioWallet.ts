@@ -1,5 +1,6 @@
 "use client";
 
+import { walletLoginMessage } from "@/lib/utils";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAccount, useDisconnect, useReconnect, useSignMessage } from "wagmi";
 import { useConnectModal } from "@rainbow-me/rainbowkit";
@@ -174,9 +175,7 @@ export function useStudioWallet() {
       declined.delete(key);
       verifyFailed.delete(key);
       notifyVerify();
-      const message = `Nexura Wallet Login
-Address: ${addr}
-Nonce: ${Date.now()}`;
+      const message = walletLoginMessage(addr);
       let signature: string;
       try {
         signature = await Promise.race([

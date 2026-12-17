@@ -98,7 +98,7 @@ const ACTIONS: Record<string, (b: Body) => Promise<unknown>> = {
     const doc = await feedback.findOneAndUpdate(
       { _id: b.id, ...mine(reporter) },
       { $push: { replies: { from: "reporter", name: reporter.name, message } }, $set: { status: "open", teamUnread: true, reporterUnread: false } },
-      { new: true },
+      { returnDocument: "after" },
     ).lean();
     if (!doc) fail("this report wasn't found", NOT_FOUND);
     return { report: forReporter(doc) };
@@ -130,7 +130,7 @@ const ACTIONS: Record<string, (b: Body) => Promise<unknown>> = {
     const doc = await feedback.findByIdAndUpdate(
       b.id,
       { $push: { replies: { from: "team", name: text(b.adminName, 80) || "Admin", message } }, $set: { status: "replied", reporterUnread: true, teamUnread: false } },
-      { new: true },
+      { returnDocument: "after" },
     ).lean();
     if (!doc) fail("this report wasn't found", NOT_FOUND);
     return { report: doc };
@@ -139,7 +139,7 @@ const ACTIONS: Record<string, (b: Body) => Promise<unknown>> = {
   async "admin-status"(b) {
     if (!isId(b.id)) fail("this report wasn't found", NOT_FOUND);
     if (!STATUSES.includes(b.status)) fail("choose a valid status");
-    const doc = await feedback.findByIdAndUpdate(b.id, { $set: { status: b.status, teamUnread: false } }, { new: true }).lean();
+    const doc = await feedback.findByIdAndUpdate(b.id, { $set: { status: b.status, teamUnread: false } }, { returnDocument: "after" }).lean();
     if (!doc) fail("this report wasn't found", NOT_FOUND);
     return { report: doc };
   },

@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { ownDiscordSession } from "@/controllers/hub.auth.controller";
 import { OTP } from '@/models/otp.model';
 import { hub, hubAdmin, userHub, userHubAdmin } from '@/models/hub.model';
 import { user } from '@/models/user.model';
@@ -73,7 +74,7 @@ const resolveCampaignDiscordLaunchGuildId = async (campaignDoc: any) => {
 };
 
 const getRequiredOngoingDiscordGuildIdForHub = async (hubId: unknown) => {
-  const ongoingCampaigns = await campaign
+  const ongoingCampaigns = await (campaign as any)
     .find({ hub: hubId, status: { $in: ONGOING_CAMPAIGN_STATUSES } })
     .select("_id discordLaunchGuildId")
     .lean();
@@ -246,9 +247,7 @@ export const updateIds = async (req: GlobalRequest, res: GlobalResponse) => {
       return;
     }
 
-    const session = mongoose.Types.ObjectId.isValid(normalizedDiscordSessionId)
-      ? await server.findById(normalizedDiscordSessionId).select("servers").lean() as any
-      : null;
+    const session = await ownDiscordSession(normalizedDiscordSessionId, req.id);
     const chosen = /^\d{5,25}$/.test(normalizedGuildId)
       ? session?.servers?.find((s: any) => String(s?.id) === normalizedGuildId)
       : null;
@@ -416,7 +415,7 @@ export const updateHub = async (req: GlobalRequest, res: GlobalResponse) => {
       if (safeBody.guildId !== undefined) safeBody.guildId = String(safeBody.guildId ?? "").trim();
       if (safeBody.document !== undefined) safeBody.document = String(safeBody.document ?? "").trim();
       if (safeBody.categories !== undefined) safeBody.categories = readCategories(safeBody.categories);
-      const updatedHub = await hub.findByIdAndUpdate(req.admin.hub, safeBody, { new: true });
+      const updatedHub = await hub.findByIdAndUpdate(req.admin.hub, safeBody, { returnDocument: "after" });
       res.status(OK).json(updatedHub);
       return;
     }
@@ -446,7 +445,7 @@ export const updateHub = async (req: GlobalRequest, res: GlobalResponse) => {
     const before = await hub.findById(req.admin.hub).select([...EDITABLE_HUB_FIELDS, "categories"].join(" ")).lean() as any;
     const ignored = Object.keys(req.body ?? {}).filter(k => k !== "categories" && !(EDITABLE_HUB_FIELDS as readonly string[]).includes(k));
     if (ignored.length) logger.warn(`updateHub: ignored fields that can't be set here: ${ignored.join(", ")} (admin ${req.id}, hub ${req.admin.hub})`);
-    const updatedHub = await hub.findByIdAndUpdate(req.admin.hub, { ...safeBody, ...(categories ? { categories } : {}) }, { new: true });
+    const updatedHub = await hub.findByIdAndUpdate(req.admin.hub, { ...safeBody, ...(categories ? { categories } : {}) }, { returnDocument: "after" });
     // The other Owner/Super Admins hear about project settings changes (they don't go through proposals)
     const changed = Object.keys(safeBody).filter(f => String(before?.[f] ?? "") !== safeBody[f]);
     if (categories && categories.join() !== (before?.categories ?? []).join()) changed.push("categories");
@@ -1065,7 +1064,7 @@ export async function applyCampaignUpdate(id: string, hubFound: any, body: Recor
     }
   }
 
-  await campaign.findByIdAndUpdate(id, updateFields, { new: true });
+  await campaign.findByIdAndUpdate(id, updateFields, { returnDocument: "after" });
 
   if (questsToSave !== null) await syncCampaignQuests(id, questsToSave, discordGuildIdForCampaign, partnerKeys);
   // The fixed XP follows the campaign's stages (also covers approved edit proposals)
@@ -1321,7 +1320,7 @@ export const saveCampaignWithQuests = async (req: GlobalRequest, res: GlobalResp
         folder: "cover-images",
         maxSize: 2 * 1024 ** 2
       });
-      const savedCampaign = await campaign.create({ ...withoutServerCampaignFields(req.body), hub: req.admin.hub, creator: req.id });
+      const savedCampaign = await (campaign as any).create({ ...withoutServerCampaignFields(req.body), hub: req.admin.hub, creator: req.id });
 
       campaignId = savedCampaign._id.toString();
     } else {
@@ -1336,7 +1335,7 @@ export const saveCampaignWithQuests = async (req: GlobalRequest, res: GlobalResp
         return;
       }
 
-      await campaign.findByIdAndUpdate(id, withoutServerCampaignFields(req.body.campaignData), { new: true });
+      await campaign.findByIdAndUpdate(id, withoutServerCampaignFields(req.body.campaignData), { returnDocument: "after" });
     }
 
     const { error: questError } = validateCampaignQuestData(req.body.questData);
@@ -1574,7 +1573,7 @@ export const updateUserHub = async (req: GlobalRequest, res: GlobalResponse) => 
       });
     }
 
-    const updated = await userHub.findByIdAndUpdate(hubId, updateFields, { new: true });
+    const updated = await userHub.findByIdAndUpdate(hubId, updateFields, { returnDocument: "after" });
     if (!updated) {
       res.status(NOT_FOUND).json({ error: "user hub not found" });
       return;
@@ -1726,7 +1725,7 @@ export const changeUsername = async (req: GlobalRequest, res: GlobalResponse) =>
     const updated = await hubAdmin.findOneAndUpdate(
       { _id: req.id, $or: [{ usernameChanges: { $lt: MAX_USERNAME_CHANGES } }, { usernameChanges: null }] },
       { $set: { name: username }, $inc: { usernameChanges: 1 } },
-      { new: true }
+      { returnDocument: "after" }
     ).select("name usernameChanges").lean() as any;
     if (!updated) {
       res.status(FORBIDDEN).json({ error: `You can change your username only ${MAX_USERNAME_CHANGES} times.` });

@@ -5,7 +5,7 @@ export const WalletSchema = z.object({
   chainId: z.number().int().nonnegative(),
   provider: z.string().optional(),
   label: z.string().optional(),
-  metadata: z.record(z.any()).optional(),
+  metadata: z.record(z.string(), z.any()).optional(),
   createdAt: z.string().optional(),
 });
 
