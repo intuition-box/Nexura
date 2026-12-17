@@ -1,29 +1,30 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Copy } from "lucide-react";
 import { sponsorUser, trustPerson, withdraw } from "@/lib/socialGraph/actions";
 import { accountAtomId, short } from "@/lib/socialGraph/config";
 import { getActivity, getClaims, getContributions, getInvites, getTrust, trustTripleId, type Claim, type Invite, type Person } from "@/lib/socialGraph/graph";
 import { useToast } from "@/hooks/use-toast";
 import { useGraph } from "./context";
+import { PositionsList } from "./positions";
+import { PnlChip, useMyPnl, useStake } from "./stake";
 import { OpinionTable } from "./lists";
 import { amount, curatorShare, token } from "./campaigns";
-import { NetworkGraph, NetworkLegend } from "./network";
+import { TrustGraph } from "./forcegraph";
 import { AddOpinionButton, AmbassadorBadge, CuratorBadge, PersonName, ProjectName, ShareOpinion, TrustedBadge, VerifiedBadge, contributionText } from "./parts";
 import {
   Avatar, CARD, GhostButton, INNER, INPUT, ListBar, Loading, Notice, PrimaryButton, SectionTitle, SegmentedTabs, Table, TILE,
   ago, displayName, trustAmount, useAction, useLoad, useScores, type Option, type Score,
 } from "./kit";
 
-type Tab = "opinions" | "trust" | "contributions";
+type Tab = "positions" | "opinions" | "trust" | "contributions";
 
-export default function PersonPanel({ address }: { address: string }) {
+export default function PersonPanel({ address, page, aside, market }: { address: string; page?: boolean; aside?: ReactNode; market?: ReactNode }) {
   const g = useGraph();
   const { toast } = useToast();
   const { busy, run } = useAction();
-  const [tab, setTab] = useState<Tab>("opinions");
-  const [stake, setStake] = useState("");
+  const [tab, setTab] = useState<Tab>(page && g.me === address ? "positions" : "opinions");
   const [cap, setCap] = useState("");
   const [showSponsor, setShowSponsor] = useState(false);
   const [opKey, setOpKey] = useState(0);
@@ -38,6 +39,8 @@ export default function PersonPanel({ address }: { address: string }) {
   const act = (key: string, fn: () => Promise<unknown>, done: string) => (g.me ? run(key, fn, done, reload) : (g.connect(), Promise.resolve(false)));
 
   const isMe = g.me === address;
+  const stake = useStake();
+  const trustPos = useMyPnl(g.me ? trustTripleId(g.me, address) : undefined, `trust-${address}`);
   const person = activity.data?.person;
   const name = isMe ? "You" : displayName(address, person?.label);
   const iTrust = !!g.me && !!trust.data?.trustedBy.some((p) => p.address === g.me);
@@ -49,118 +52,155 @@ export default function PersonPanel({ address }: { address: string }) {
   const sponsoredBy = activity.data?.sponsoredBy ?? [];
   const sponsored = activity.data?.sponsored ?? [];
   const ambassador = invited.length > 0 || sponsored.length > 0;
-  const camp = (id: string) => <button type="button" className="font-semibold hover:text-[#8a3ffc]" onClick={() => g.openCampaign(id)}>{g.campaigns.get(id)?.title ?? "an opportunity"}</button>;
+  const camp = (id: string) => <button type="button" className="font-semibold hover:text-[#1c2533]" onClick={() => g.openCampaign(id)}>{g.campaigns.get(id)?.title ?? "an opportunity"}</button>;
   const curated = (g.projects ?? []).filter((p) => p.curator === address);
   const credits = curated.flatMap((p) => p.campaignIds.map((id) => ({ project: p, campaign: g.campaigns.get(id) })).filter((x) => x.campaign)).map((x) => ({ ...x, share: curatorShare(x.campaign!) }));
   const curator = credits.length > 0;
-  const member = !!s || g.verified.has(address) || (contributions.data?.length ?? 0) > 0;
+  const member = (!!s && !s.unavailable) || g.verified.has(address) || (contributions.data?.length ?? 0) > 0;
+
+  const head = (
+    <div className={`${CARD} !rounded-[28px] p-[18px]`}>
+      <div className="flex items-center gap-[12px] pr-[36px]">
+        <Avatar image={person?.image} name={person?.label || address} seed={address} size={52} />
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-[6px]"><h2 className="truncate text-[20px] font-semibold tracking-[-0.5px]">{name}</h2>{member && <VerifiedBadge />}{ambassador && <AmbassadorBadge />}{curator && <CuratorBadge />}{!isMe && g.circle.has(address) && <TrustedBadge />}</div>
+          <button type="button" className="inline-flex items-center gap-[6px] text-[12px] text-[#69728a] hover:text-[#1c2533]" onClick={() => { void navigator.clipboard?.writeText(address); toast({ title: "Address copied" }); }}>
+            {short(address)} <Copy className="size-[12px]" />
+          </button>
+        </div>
+      </div>
+
+      <ScoreCard score={s} isMe={isMe} />
+
+      <div className="mt-[10px] grid grid-cols-3 gap-[6px]">
+        <Mini label="Trusted by" value={trust.data?.trustedBy.length ?? "…"} />
+        <Mini label="Trusts" value={trust.data?.trusts.length ?? "…"} />
+        <Mini label="Opinions about them" value={claims.data?.length ?? "…"} />
+      </div>
+
+      {!isMe && (
+        <div className="mt-[12px] space-y-[8px]">
+          <div className="flex flex-wrap items-center gap-[8px]">
+            <AddOpinionButton person={address} label={person?.label} onDone={reload} />
+            <GhostButton small onClick={() => (g.me ? stake.trust(address, person?.label, reload) : g.connect())}>{iTrust ? "Trust more" : "Trust"}</GhostButton>
+            {iTrust && <GhostButton small onClick={() => stake.trust(address, person?.label, reload)}>Sell trust</GhostButton>}
+            {s === null && <GhostButton small onClick={() => (g.me ? stake.sponsor(address, person?.label, reload) : g.connect())}>Sponsor gas</GhostButton>}
+            {trustPos.length > 0 && <PnlChip positions={trustPos} />}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+  const sections = (
+    <>
+    <SegmentedTabs<Tab> label="Person sections" value={tab} onChange={setTab}
+      items={[...(isMe && page ? [{ id: "positions" as const, label: `Positions${g.positions?.length ? ` (${g.positions.length})` : ""}` }] : []), { id: "opinions" as const, label: `Opinions${claims.data?.length ? ` (${claims.data.length})` : ""}` }, { id: "trust" as const, label: "Trust" }, { id: "contributions" as const, label: "Contributions" }]} />
+
+    {tab === "positions" && <PositionsList />}
+    {tab === "opinions" && (
+      <div className="space-y-[10px]">
+        {!isMe && <ShareOpinion kind="person" subject={{ person: address }} name={name} existing={claims.data ?? []} onDone={reload} />}
+        <OpinionTable key={opKey} subject={accountAtomId(address)} compact />
+      </div>
+    )}
+
+    {tab === "trust" && (trust.loading && !trust.data ? <Loading /> : (
+      <div className="space-y-[10px]">
+        <TrustLists trusts={trust.data?.trusts ?? []} trustedBy={trust.data?.trustedBy ?? []} isMe={isMe} onChange={reload} />
+      </div>
+    ))}
+
+    {tab === "contributions" && (
+      activity.loading && !activity.data ? <Loading /> : !activity.data ? <Notice tone="warn">{activity.error ?? "Couldn't load this"}</Notice> : (
+        <div className="space-y-[10px]">
+          <Section title="Campaigns" count={contributions.data?.length ?? 0} empty="No campaign activity written to the graph yet.">
+            {(contributions.data ?? []).map((c, i) => <Line key={i} left={<button type="button" className="text-left hover:text-[#1c2533]" onClick={() => g.openCampaign(c.campaignId)}>{contributionText(c, g.campaigns)}</button>} right={ago(c.at)} />)}
+          </Section>
+          <Section title="Brought in by" count={invitedBy.length + sponsoredBy.length} empty="Nobody invited or sponsored them.">
+            {invitedBy.map((i) => <Line key={i._id} left={<>Invited by <PersonName address={i.inviter} /> to {camp(i.campaign)}</>} right={`${i.amount} TRUST`} />)}
+            {sponsoredBy.map((p) => <Line key={`s${p.address}`} left={<>Sponsored by <PersonName address={p.address} label={p.label} /></>} />)}
+          </Section>
+          <Section title="People they brought in" count={invited.length + sponsored.length} empty="None yet.">
+            {invited.map((i) => <Line key={i._id} left={<><PersonName address={i.invitee} /> · invited to {camp(i.campaign)}</>} right={`${i.amount} TRUST`} />)}
+            {sponsored.map((p) => <Line key={`s${p.address}`} left={<><PersonName address={p.address} label={p.label} /> · sponsored</>} />)}
+          </Section>
+          <Section title="Projects listed" count={activity.data.listed.length} empty="None yet.">
+            {activity.data.listed.map((x) => {
+              const mine = curated.some((p) => p.id === x.id);
+              return <Line key={x.id} left={<><ProjectName id={x.id} name={x.name} />{mine ? <span className="text-[#98a0b4]"> · curator</span> : null}</>} right={ago(x.at)} />;
+            })}
+          </Section>
+          {curator && (
+            <Section title="Curator rewards" count={credits.length} empty="">
+              {credits.map(({ project, campaign, share }) => (
+                <Line key={`${project.id}${campaign!._id}`} left={<><ProjectName id={project.id} name={project.name} /> · <button type="button" className="hover:text-[#1c2533]" onClick={() => g.openCampaign(campaign!._id)}>{campaign!.title}</button></>}
+                  right={share > 0 ? `${amount(share)} ${token(campaign!)}` : "No curator reward"} />
+              ))}
+            </Section>
+          )}
+          <Section title="Recommends" count={activity.data.recommended.length} empty="None yet.">
+            {activity.data.recommended.map((x) => <Line key={x.tripleId} left={<ProjectName id={x.id} name={x.name} />} right={`${trustAmount(x.staked)} TRUST`} />)}
+          </Section>
+          <Section title="Opinions they shared or took a side on" count={activity.data.claims.length} empty="None yet.">
+            {activity.data.claims.map((c) => (
+              <Line key={c.tripleId} left={<button type="button" className="text-left hover:text-[#1c2533]" onClick={() => g.openOpinion(c.tripleId)}>{c.side === "for" ? "Agrees" : "Disagrees"}: {c.about.name || (c.about.person ? short(c.about.person) : "a project")} is <b>“{c.text}”</b></button>} right={ago(c.at)} />
+            ))}
+          </Section>
+        </div>
+      )
+    )}
+    </>
+  );
+
+  if (page) {
+    const has = s?.nexuraScore != null;
+    const stats: [string, ReactNode, ReactNode?][] = [
+      ["Nexura score", has ? `${s!.nexuraScore}%` : s === undefined ? "…" : s?.unavailable ? "Unavailable" : "None yet", has ? <div className="mt-[6px] h-[4px] overflow-hidden rounded-full bg-white"><div className="h-full rounded-full bg-[linear-gradient(90deg,#9b7cff,#5aa8ff)]" style={{ width: `${s!.nexuraScore}%` }} /></div> : null],
+      ["Trusted by", trust.data?.trustedBy.length ?? "…"],
+      ["Trusts", trust.data?.trusts.length ?? "…"],
+      [isMe ? "Opinions about you" : "Opinions about them", claims.data?.length ?? "…"],
+    ];
+    return (
+      <div className="space-y-[16px]">
+        <div className={`${TILE} flex flex-col gap-[18px] p-[20px] lg:flex-row lg:items-center`}>
+          <div className="flex min-w-0 flex-1 items-center gap-[16px]">
+            <Avatar image={person?.image} name={person?.label || address} seed={address} size={64} />
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-[6px]"><h1 className="truncate text-[24px] font-semibold tracking-[-0.6px]">{isMe ? (person?.label || "You") : name}</h1>{member && <VerifiedBadge />}{ambassador && <AmbassadorBadge />}{curator && <CuratorBadge />}{!isMe && g.circle.has(address) && <TrustedBadge />}</div>
+              <button type="button" className="mt-[2px] inline-flex items-center gap-[6px] text-[12px] text-[#69728a] hover:text-[#1c2533]" onClick={() => { void navigator.clipboard?.writeText(address); toast({ title: "Address copied" }); }}>
+                {short(address)} <Copy className="size-[12px]" />
+              </button>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-[8px] sm:grid-cols-4 lg:w-[600px]">
+            {stats.map(([label, value, extra]) => (
+              <div key={label} className="rounded-[16px] bg-[#f7f5fc] px-[14px] py-[11px]">
+                <p className={typeof value === "number" || String(value).endsWith("%") ? "text-[20px] font-semibold leading-[24px] tracking-[-0.4px] tabular-nums" : "text-[14px] font-semibold leading-[24px] text-[#98a0b4]"}>{value}</p>
+                <p className="mt-[2px] truncate text-[11px] text-[#69728a]">{label}</p>
+                {extra}
+              </div>
+            ))}
+          </div>
+        </div>
+        {market}
+        <div className="grid gap-[16px] lg:grid-cols-[minmax(0,1fr)_360px]">
+          <div className="min-w-0 space-y-[12px]">{sections}</div>
+          <aside className="space-y-[16px]">
+            <TrustGraph key={address} root={address} compact />
+            {aside}
+          </aside>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-[14px] p-[20px] pt-[24px]">
-      <div className={`${CARD} !rounded-[28px] p-[18px]`}>
-        <div className="flex items-center gap-[12px] pr-[36px]">
-          <Avatar image={person?.image} name={person?.label || address} seed={address} size={52} />
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-[6px]"><h2 className="truncate text-[20px] font-semibold tracking-[-0.5px]">{name}</h2>{member && <VerifiedBadge />}{ambassador && <AmbassadorBadge />}{curator && <CuratorBadge />}{!isMe && g.circle.has(address) && <TrustedBadge />}</div>
-            <button type="button" className="inline-flex items-center gap-[6px] text-[12px] text-[#69728a] hover:text-[#8a3ffc]" onClick={() => { void navigator.clipboard?.writeText(address); toast({ title: "Address copied" }); }}>
-              {short(address)} <Copy className="size-[12px]" />
-            </button>
-          </div>
-        </div>
-
-        <ScoreCard score={s} isMe={isMe} />
-
-        <div className="mt-[10px] grid grid-cols-3 gap-[6px]">
-          <Mini label="Trusted by" value={trust.data?.trustedBy.length ?? "…"} />
-          <Mini label="Trusts" value={trust.data?.trusts.length ?? "…"} />
-          <Mini label="Opinions about them" value={claims.data?.length ?? "…"} />
-        </div>
-
-        {!isMe && (
-          <div className="mt-[12px] space-y-[8px]">
-            <div className="flex flex-wrap items-center gap-[8px]">
-              <AddOpinionButton person={address} label={person?.label} onDone={reload} />
-              <input className={`${INPUT} !h-[34px] !w-[84px] !text-[13px]`} value={stake} onChange={(e) => setStake(e.target.value)} placeholder="TRUST" inputMode="decimal" aria-label="TRUST to stake on your trust" />
-              <GhostButton small busy={busy === "trust"} onClick={() => act("trust", () => trustPerson(address, stake), `You trust ${name}`)}>{iTrust ? "Trust more" : "Trust"}</GhostButton>
-              {iTrust && <GhostButton busy={busy === "untrust"} onClick={() => act("untrust", () => withdraw(trustTripleId(g.me!, address)), `You no longer trust ${name}`)}>Stop trusting</GhostButton>}
-              <GhostButton small onClick={() => setShowSponsor((v) => !v)}>Sponsor gas</GhostButton>
-            </div>
-            {showSponsor && (
-              <div className={`${INNER} !rounded-[18px] space-y-[8px] p-[12px]`}>
-                <p className="text-[13px] text-[#3d485c]">Send {name} TRUST to cover their gas. The amount is the cap; it&apos;s theirs once sent.</p>
-                <div className="flex gap-[8px]">
-                  <input className={`${INPUT} !h-[40px] !w-[130px]`} value={cap} onChange={(e) => setCap(e.target.value)} placeholder="Cap in TRUST" inputMode="decimal" />
-                  <PrimaryButton busy={busy === "sponsor"} disabled={!(Number(cap) > 0)} onClick={async () => { if (await act("sponsor", () => sponsorUser(address, cap), `You sponsored ${name}`)) { setCap(""); setShowSponsor(false); } }}>Send</PrimaryButton>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-      </div>
+      {head}
+      <TrustGraph key={address} root={address} compact />
 
       {!isMe && <GraphSays trustedBy={trust.data?.trustedBy ?? null} trustedByMine={trustedByMine} claims={claims.data} sponsors={activity.data?.sponsoredBy.length ?? 0} brought={invited.length + sponsored.length} contributions={contributions.data?.length ?? 0} />}
-
-      <SegmentedTabs<Tab> label="Person sections" value={tab} onChange={setTab}
-        items={[{ id: "opinions", label: `Opinions${claims.data?.length ? ` (${claims.data.length})` : ""}` }, { id: "trust", label: "Trust" }, { id: "contributions", label: "Contributions" }]} />
-
-      {tab === "opinions" && (
-        <div className="space-y-[10px]">
-          {!isMe && <ShareOpinion kind="person" subject={{ person: address }} existing={claims.data ?? []} onDone={reload} />}
-          <OpinionTable key={opKey} subject={accountAtomId(address)} compact />
-        </div>
-      )}
-
-      {tab === "trust" && (trust.loading && !trust.data ? <Loading /> : (
-        <div className="space-y-[10px]">
-          {(trust.data?.trusts.length || trust.data?.trustedBy.length) ? (
-            <div className={`${CARD} !rounded-[24px] overflow-hidden`}>
-              <div className="px-[14px] pt-[12px]"><NetworkLegend /></div>
-              <NetworkGraph center={{ address, label: person?.label, image: person?.image }} trusts={trust.data!.trusts} trustedBy={trust.data!.trustedBy} onOpen={g.openPerson} me={g.me} />
-            </div>
-          ) : null}
-          <TrustLists trusts={trust.data?.trusts ?? []} trustedBy={trust.data?.trustedBy ?? []} isMe={isMe} onChange={reload} />
-        </div>
-      ))}
-
-      {tab === "contributions" && (
-        activity.loading && !activity.data ? <Loading /> : !activity.data ? <Notice tone="warn">{activity.error ?? "Couldn't load this"}</Notice> : (
-          <div className="space-y-[10px]">
-            <Section title="Campaigns" count={contributions.data?.length ?? 0} empty="No campaign activity written to the graph yet.">
-              {(contributions.data ?? []).map((c, i) => <Line key={i} left={<button type="button" className="text-left hover:text-[#8a3ffc]" onClick={() => g.openCampaign(c.campaignId)}>{contributionText(c, g.campaigns)}</button>} right={ago(c.at)} />)}
-            </Section>
-            <Section title="Brought in by" count={invitedBy.length + sponsoredBy.length} empty="Nobody invited or sponsored them.">
-              {invitedBy.map((i) => <Line key={i._id} left={<>Invited by <PersonName address={i.inviter} /> to {camp(i.campaign)}</>} right={`${i.amount} TRUST`} />)}
-              {sponsoredBy.map((p) => <Line key={`s${p.address}`} left={<>Sponsored by <PersonName address={p.address} label={p.label} /></>} />)}
-            </Section>
-            <Section title="People they brought in" count={invited.length + sponsored.length} empty="None yet.">
-              {invited.map((i) => <Line key={i._id} left={<><PersonName address={i.invitee} /> · invited to {camp(i.campaign)}</>} right={`${i.amount} TRUST`} />)}
-              {sponsored.map((p) => <Line key={`s${p.address}`} left={<><PersonName address={p.address} label={p.label} /> · sponsored</>} />)}
-            </Section>
-            <Section title="Projects listed" count={activity.data.listed.length} empty="None yet.">
-              {activity.data.listed.map((x) => {
-                const mine = curated.some((p) => p.id === x.id);
-                return <Line key={x.id} left={<><ProjectName id={x.id} name={x.name} />{mine ? <span className="text-[#98a0b4]"> · curator</span> : null}</>} right={ago(x.at)} />;
-              })}
-            </Section>
-            {curator && (
-              <Section title="Curator rewards" count={credits.length} empty="">
-                {credits.map(({ project, campaign, share }) => (
-                  <Line key={`${project.id}${campaign!._id}`} left={<><ProjectName id={project.id} name={project.name} /> · <button type="button" className="hover:text-[#8a3ffc]" onClick={() => g.openCampaign(campaign!._id)}>{campaign!.title}</button></>}
-                    right={share > 0 ? `${amount(share)} ${token(campaign!)}` : "No curator reward"} />
-                ))}
-              </Section>
-            )}
-            <Section title="Recommends" count={activity.data.recommended.length} empty="None yet.">
-              {activity.data.recommended.map((x) => <Line key={x.tripleId} left={<ProjectName id={x.id} name={x.name} />} right={`${trustAmount(x.staked)} TRUST`} />)}
-            </Section>
-            <Section title="Opinions they shared or took a side on" count={activity.data.claims.length} empty="None yet.">
-              {activity.data.claims.map((c) => (
-                <Line key={c.tripleId} left={<button type="button" className="text-left hover:text-[#8a3ffc]" onClick={() => g.openOpinion(c.tripleId)}>{c.side === "for" ? "Agrees" : "Disagrees"}: {c.about.name || (c.about.person ? short(c.about.person) : "a project")} is <b>“{c.text}”</b></button>} right={ago(c.at)} />
-              ))}
-            </Section>
-          </div>
-        )
-      )}
+      {sections}
     </div>
   );
 }
@@ -179,7 +219,7 @@ function ScoreCard({ score, isMe }: { score: Score | null | undefined; isMe: boo
           <p className="mt-[6px] text-[11px] text-[#69728a]">Campaign retention {score!.retention ?? 0}% over {score!.campaigns} campaign{score!.campaigns === 1 ? "" : "s"} · trust from real members {score!.trust ?? 0}/100</p>
         </>
       ) : (
-        <p className="mt-[4px] text-[11px] text-[#69728a]">{isMe ? "It appears once you finish a campaign stage on Nexura." : "They haven't finished a campaign stage on Nexura yet."}</p>
+        <p className="mt-[4px] text-[11px] text-[#69728a]">{score === undefined ? "Loading…" : score?.unavailable ? "Couldn't load the score right now." : score === null && !isMe ? "Not on Nexura yet." : `On Nexura. The score shows once a campaign ${isMe ? "you" : "they"} joined ends, or ${isMe ? "you finish" : "they finish"} all its stages.`}</p>
       )}
     </div>
   );
@@ -217,6 +257,7 @@ type TrustFilter = "trustedBy" | "trusts" | "mutual" | "mine";
 type TrustSort = "highest" | "lowest" | "az" | "za";
 
 function TrustLists({ trusts, trustedBy, isMe, onChange }: { trusts: Person[]; trustedBy: Person[]; isMe: boolean; onChange: () => void }) {
+  const stakeOpen = useStake();
   const g = useGraph();
   const { busy, run } = useAction();
   const [search, setSearch] = useState("");
@@ -251,7 +292,7 @@ function TrustLists({ trusts, trustedBy, isMe, onChange }: { trusts: Person[]; t
               <span className="w-[120px] text-[12px] text-[#3d485c]">{score(p.address)?.nexuraScore != null ? `${score(p.address)!.nexuraScore}%` : "No score"}</span>
               <span className="w-[90px] text-right text-[12px] font-semibold">{trustAmount(p.staked)}</span>
               {isMe && filter === "trusts" && (
-                <GhostButton small busy={busy === p.address} onClick={(e) => { e.stopPropagation(); void run(p.address, () => withdraw(trustTripleId(g.me!, p.address)), "Trust withdrawn", onChange); }}>Stop</GhostButton>
+                <GhostButton small onClick={(e) => { e.stopPropagation(); stakeOpen.trust(p.address, p.label, onChange); }}>Manage</GhostButton>
               )}
             </div>
           ))}

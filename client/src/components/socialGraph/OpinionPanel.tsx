@@ -1,21 +1,22 @@
 "use client";
 
+import { graphChain, graphMultivault, graphSymbol } from "@/lib/socialGraph/network";
 import { useState } from "react";
 import { stakeClaim, withdraw } from "@/lib/socialGraph/actions";
 import { getOpinion } from "@/lib/socialGraph/graph";
 import { useGraph } from "./context";
+import { PnlChip, useMyPnl, useStake } from "./stake";
 import { PositionsTable } from "./lists";
-import { PersonName } from "./parts";
+import { FundsNote, PersonName, useFunds } from "./parts";
 import { Avatar, CARD, Chip, GhostButton, INPUT, Loading, Notice, PrimaryButton, SectionTitle, ago, displayName, trustAmount, useAction, useLoad } from "./kit";
 
 export default function OpinionPanel({ id }: { id: string }) {
   const g = useGraph();
-  const { busy, run } = useAction();
+  const stake = useStake();
   const op = useLoad(() => getOpinion(id), [id]);
-  const [amount, setAmount] = useState("");
+  const mine = useMyPnl(op.data?.tripleId, op.data?.counterId);
   const [tableKey, setTableKey] = useState(0);
   const reload = () => { void op.reload(); setTableKey((k) => k + 1); };
-  const act = (key: string, fn: () => Promise<unknown>, done: string) => (g.me ? run(key, fn, done, reload) : (g.connect(), Promise.resolve(false)));
 
   if (op.loading && !op.data) return <Loading />;
   if (!op.data) return <div className="p-[24px]"><Notice tone="warn">{op.error ?? "This opinion isn't on the graph."}</Notice></div>;
@@ -29,7 +30,7 @@ export default function OpinionPanel({ id }: { id: string }) {
   return (
     <div className="space-y-[14px] p-[20px] pt-[24px]">
       <div className={`${CARD} !rounded-[28px] space-y-[14px] p-[18px]`}>
-        <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#8a3ffc]">Opinion</p>
+        <p className="font-['Geist_Mono','ui-monospace',monospace] text-[10.5px] font-medium uppercase tracking-[0.12em] text-[#98a0b4]">Opinion</p>
         <div className="flex flex-wrap items-center gap-[8px] pr-[36px] text-[18px]">
           <Chip onClick={() => (o.about.person ? g.openPerson(o.about.person) : g.openProject(o.about.projectId!))}>
             <Avatar image={o.about.image} name={aboutName} seed={o.about.person ?? o.about.projectId ?? ""} size={22} square={!o.about.person} />{aboutName}
@@ -48,15 +49,10 @@ export default function OpinionPanel({ id }: { id: string }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-[8px]">
-          {mineFor || mineAgainst ? (
-            <GhostButton busy={busy === "w"} onClick={() => act("w", () => withdraw(mineFor ? o.tripleId : o.counterId), "Withdrawn")}>{mineFor ? "You agree · withdraw" : "You disagree · withdraw"}</GhostButton>
-          ) : (
-            <>
-              <input className={`${INPUT} !h-[40px] !w-[110px]`} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="TRUST" inputMode="decimal" aria-label="TRUST to stake" title="Leave empty to stake the minimum. You can withdraw it later." />
-              <PrimaryButton busy={busy === "f"} onClick={() => act("f", () => stakeClaim(o.tripleId, "for", amount), "You agree")}>Agree</PrimaryButton>
-              <GhostButton danger busy={busy === "a"} onClick={() => act("a", () => stakeClaim(o.tripleId, "against", amount), "You disagree")}>Disagree</GhostButton>
-            </>
-          )}
+          <PrimaryButton onClick={() => (g.me ? stake.opinion({ ...o, about: o.about }, "for", reload) : g.connect())}>Support</PrimaryButton>
+          <GhostButton danger onClick={() => (g.me ? stake.opinion({ ...o, about: o.about }, "against", reload) : g.connect())}>Oppose</GhostButton>
+          {(mineFor || mineAgainst) && <GhostButton onClick={() => stake.opinion({ ...o, about: o.about }, mineFor ? "for" : "against", reload, "sell")}>Sell</GhostButton>}
+          {mine.length > 0 && <PnlChip positions={mine} />}
         </div>
       </div>
 

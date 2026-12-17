@@ -130,16 +130,21 @@ export const authenticateUserHub = async (req: GlobalRequest, res: GlobalRespons
         return;
       }
 
-      const { id } = await JWT.verify(token) as decodedDataType;
+      const decoded = await JWT.verify(token) as decodedDataType;
+      const { id } = decoded;
 
       const exists = await userHubAdmin.findById(id).lean();
       if (!exists) {
         res.status(UNAUTHORIZED).json({ error: "route is available only to user hub admin" });
         return;
       }
+      if (issuedBeforePasswordChange(decoded, exists as any)) {
+        res.status(UNAUTHORIZED).json({ error: PASSWORD_CHANGED });
+        return;
+      }
 
       // Check if hub is banned
-      const isBanned = await bannedUser.findOne({ userId: exists._id }).lean();
+      const isBanned = await (bannedUser as any).findOne({ userId: exists._id }).lean();
       if (isBanned) {
         res.status(FORBIDDEN).json({ error: "this hub has been banned" });
         return;

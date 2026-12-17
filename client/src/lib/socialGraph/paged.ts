@@ -1,7 +1,7 @@
 import { formatEther, getAddress, type Hex } from "viem";
 import { resilientFetch } from "@/lib/resilientFetch";
 import { ATOM, CLAIM_LABEL, TAG_LABEL, accountAtomId, graphqlUrl, idOf, infoByPredicate, textAtom } from "./config";
-import { graphConfig, parseContribution, type Contribution } from "./graph";
+import { cached, graphConfig, parseContribution, type Contribution } from "./graph";
 
 export const PAGE = 25;
 const CLAIM_ID = idOf(textAtom(CLAIM_LABEL));
@@ -71,7 +71,7 @@ const whoOf = (a: any): Who => a?.type === "Account"
   ? { address: addr(a.data), name: named(a.label) ?? "", image: a.image || undefined }
   : { projectId: a?.term_id, name: a?.value?.thing?.name || a?.label || "a project", image: a?.value?.thing?.image || a?.image || undefined };
 
-export async function pageFeed(o: { filter: FeedFilter; sort: TripleSort; search: string; offset: number; me: string | null; circle: string[] }): Promise<Page<FeedPost>> {
+async function pageFeedReal(o: { filter: FeedFilter; sort: TripleSort; search: string; offset: number; me: string | null; circle: string[] }): Promise<Page<FeedPost>> {
   const { attester } = await graphConfig();
   const me = o.me ? addr(o.me) : "0x0";
   const meId = o.me ? accountAtomId(o.me) : "0x0";
@@ -145,7 +145,7 @@ export type OpinionRow = {
   mySide: "for" | "against" | null;
 };
 
-export async function pageOpinions(o: { filter: OpinionFilter; sort: OpinionSort; search: string; offset: number; me: string | null; circle: string[]; subject?: string }): Promise<Page<OpinionRow>> {
+async function pageOpinionsReal(o: { filter: OpinionFilter; sort: OpinionSort; search: string; offset: number; me: string | null; circle: string[]; subject?: string }): Promise<Page<OpinionRow>> {
   const and: any[] = [{ predicate_id: { _eq: CLAIM_ID } }];
   and.push(o.subject ? { subject_id: { _eq: o.subject } } : { _or: [{ subject: { type: { _eq: "Account" } } }, { subject: IS_PROJECT }] });
   if (o.search.trim()) and.push({ _or: [{ object: { label: { _ilike: like(o.search) } } }, { subject: { label: { _ilike: like(o.search) } } }] });
@@ -222,10 +222,11 @@ export type PersonRowData = {
   tags: { text: string; positive: boolean }[];
 };
 
-export async function pagePeople(o: { filter: PeopleFilter; sort: PeopleSort; search: string; offset: number; me: string | null; circle: string[] }): Promise<Page<PersonRowData>> {
+async function pagePeopleReal(o: { filter: PeopleFilter; sort: PeopleSort; search: string; offset: number; me: string | null; circle: string[] }): Promise<Page<PersonRowData>> {
   const { attester } = await graphConfig();
   const onGraph = { _or: [{ as_object_triples: { predicate_id: { _eq: ATOM.trusts }, subject: { type: { _eq: "Account" } } } }, { as_subject_triples: { predicate_id: { _eq: CLAIM_ID } } }, ...(attester ? [isMember(attester)] : [])] };
-  const and: any[] = [{ type: { _eq: "Account" } }, onGraph];
+  const searching = !!o.search.trim();
+  const and: any[] = [{ type: { _eq: "Account" } }, ...(searching ? [] : [onGraph])];
   if (o.search.trim()) and.push({ _or: [{ label: { _ilike: like(o.search) } }, { data: { _ilike: like(o.search) } }] });
   const filters: Record<PeopleFilter, any> = {
     all: {},
@@ -245,6 +246,14 @@ export async function pagePeople(o: { filter: PeopleFilter; sort: PeopleSort; se
     }
     total: atoms_aggregate(where: $w) { aggregate { count } }
   }`, { w: { _and: and }, o: atomOrder(o.sort), off: o.offset, lim: PAGE, t: ATOM.trusts, c: CLAIM_ID });
+  if (searching && o.filter === "all" && o.offset === 0 && data.total.aggregate.count === 0) {
+    const q = like(o.search);
+    const found = await gql(`query($q:String!, $lim:Int!) { accounts(where:{ type:{_eq:"Default"}, _or:[{ label:{_ilike:$q} }, { id:{_ilike:$q} }] }, limit: $lim) { id label image } }`, { q, lim: PAGE });
+    return {
+      total: found.accounts.length,
+      rows: found.accounts.map((a: any) => ({ address: addr(a.id), label: named(a.label), image: a.image || undefined, cap: 0, positions: 0, trustedBy: 0, opinions: 0, tags: [] })),
+    };
+  }
   return {
     total: data.total.aggregate.count,
     rows: data.rows.map((a: any) => ({
@@ -255,3 +264,7 @@ export async function pagePeople(o: { filter: PeopleFilter; sort: PeopleSort; se
     })),
   };
 }
+
+export const pageFeed = (o: Parameters<typeof pageFeedReal>[0]) => cached(["feed", o], () => pageFeedReal(o));
+export const pageOpinions = (o: Parameters<typeof pageOpinionsReal>[0]) => cached(["opinions", o], () => pageOpinionsReal(o));
+export const pagePeople = (o: Parameters<typeof pagePeopleReal>[0]) => cached(["people", o], () => pagePeopleReal(o));

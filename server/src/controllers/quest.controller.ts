@@ -965,7 +965,7 @@ export const claimEcosystemQuest = async (req: GlobalRequest, res: GlobalRespons
 		const ecosystemQuestToClaim = await ecosystemQuestCompleted.findOneAndUpdate(
 			{ user: userId, ecosystemQuest: id, status: "approved", done: { $ne: true } },
 			{ $set: { done: true, status: "done" } },
-			{ new: true }
+			{ returnDocument: "after" }
 		);
 
 		if (!ecosystemQuestToClaim) {
@@ -1246,10 +1246,10 @@ export const submitQuest = async (req: GlobalRequest, res: GlobalResponse) => {
 				resolvedHub = adminCampaignHub._id.toString();
 			}
 
-			notComplete = await campaignQuestCompleted.create({ campaign: parentCampaign._id, campaignQuest: id, user: userId });
+			notComplete = await (campaignQuestCompleted as any).create({ campaign: parentCampaign._id, campaignQuest: id, user: userId });
 		}
 
-		await submission.create({ submissionLink, hub: resolvedHub ?? "nexura-hub", taskType: tag, address: userExists.address, username: userExists.socialProfiles?.x?.username || userExists.username, miniQuestId: id, user: userId, page, questCompleted: notComplete._id, category: questCategory });
+		await (submission as any).create({ submissionLink, hub: resolvedHub ?? "nexura-hub", taskType: tag, address: userExists.address, username: userExists.socialProfiles?.x?.username || userExists.username, miniQuestId: id, user: userId, page, questCompleted: notComplete._id, category: questCategory });
 
 		res.status(OK).json({ message: "quest submitted" });
 	} catch (error: any) {
@@ -1448,7 +1448,7 @@ export const saveQuestWithMiniQuests = async (req: GlobalRequest, res: GlobalRes
         if (req.body.questData) delete req.body.questData.status;
       }
 
-      await quest.findByIdAndUpdate(id, req.body.questData || req.body, { new: true });
+      await quest.findByIdAndUpdate(id, req.body.questData || req.body, { returnDocument: "after" });
     }
 
     const { error: questError } = validateMiniQuestData(req.body.questData);
@@ -1707,7 +1707,7 @@ export const saveQuest = async (req: GlobalRequest, res: GlobalResponse) => {
       }
     }
 
-    await quest.findByIdAndUpdate(id, updateFields, { new: true });
+    await quest.findByIdAndUpdate(id, updateFields, { returnDocument: "after" });
 
     // Update mini quests without destroying existing IDs/submissions
     if (miniQuestsToSave !== null) {
@@ -1869,7 +1869,7 @@ export const saveSingleQuest = async (req: GlobalRequest, res: GlobalResponse) =
         creatorModel: page === "user" ? "user" : "admin",
         status: "Save",
       };
-      const savedQuest = await quest.create(body);
+      const savedQuest = await (quest as any).create(body);
       await miniQuest.deleteMany({ quest: savedQuest._id });
       await miniQuest.create(buildMiniQuest(savedQuest._id));
       await quest.findByIdAndUpdate(savedQuest._id, { noOfQuests: 1 });

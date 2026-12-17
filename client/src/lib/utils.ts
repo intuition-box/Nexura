@@ -8,6 +8,50 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 };
 
+/** The text a wallet signs to sign in. It names this site, so a signature collected elsewhere can't be used here. */
+export function walletLoginMessage(address: string): string {
+  const domain = typeof window !== "undefined" ? window.location.host : "";
+  return `Nexura Wallet Login\nDomain: ${domain}\nAddress: ${address}\nNonce: ${Date.now()}`;
+}
+
+/** Adds a fresh random `state` to an OAuth link and remembers it in this tab, so a returning sign-in can be checked. */
+export function withOAuthState(url: string, key: string): string {
+  const bytes = new Uint8Array(24);
+  crypto.getRandomValues(bytes);
+  const state = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  try { sessionStorage.setItem(`nexura:oauth:${key}`, state); } catch { /* storage blocked: the check below will refuse */ }
+  return `${url}&state=${state}`;
+}
+
+/** True when the returned `state` is the one this tab started with (re-checks of the same value in this tab also pass). */
+export function takeOAuthState(key: string, returned: string | null): boolean {
+  if (!returned) return false;
+  try {
+    const okKey = `nexura:oauth-ok:${key}`;
+    if (sessionStorage.getItem(okKey) === returned) return true;
+    const expected = sessionStorage.getItem(`nexura:oauth:${key}`);
+    sessionStorage.removeItem(`nexura:oauth:${key}`);
+    if (!expected || expected !== returned) return false;
+    sessionStorage.setItem(okKey, returned);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Only http(s) links leave the app; anything else (javascript:, data:, vbscript:) becomes no link. Bare domains get https://. */
+export function safeHref(raw: unknown, base = "https://"): string | undefined {
+  const v = typeof raw === "string" ? raw.trim() : "";
+  if (!v) return undefined;
+  const candidate = /^[a-z][a-z0-9+.-]*:/i.test(v) ? v : `${base}${v.replace(/^\/+/, "")}`;
+  try {
+    const u = new URL(candidate);
+    return u.protocol === "https:" || u.protocol === "http:" ? u.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export const formatNumber = (amount: number, place = "") => {
   if (amount >= 1_000_000_000_000) return (amount / 1_000_000_000_000).toFixed(1).replace(/\.0$/, "") + "T";
   if (amount >= 1_000_000_000) return (amount / 1_000_000_000).toFixed(1).replace(/\.0$/, "") + "B";

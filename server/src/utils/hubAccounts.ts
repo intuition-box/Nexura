@@ -24,7 +24,7 @@ export async function usernameTaken(name: string, hubId: unknown, exceptId?: str
 export const IN_ANOTHER_STUDIO = "This person is already on another studio's team and can't be invited.";
 
 export async function inAnotherStudio(email: string, hubId: unknown) {
-  return !!(await hubAdmin.exists({ email: email.trim().toLowerCase(), hub: { $ne: hubId } }));
+  return !!(await (hubAdmin as any).exists({ email: email.trim().toLowerCase(), hub: { $ne: hubId } }));
 }
 
 export type HubChoice = { accountId: string; name: string; logo: string };

@@ -276,8 +276,9 @@ export const hubDiscordCallback = async (req: GlobalRequest, res: GlobalResponse
 		});
 
 		const serversCreated = await server.create({ servers: data });
+		const state = oauthState(req.query.state);
 
-		res.redirect(DISCORD_HUB_CLIENT_REDIRECT_URI + `?id=${serversCreated._id}`);
+		res.redirect(DISCORD_HUB_CLIENT_REDIRECT_URI + `?id=${serversCreated._id}${state ? `&state=${state}` : ""}`);
 	} catch (error: any) {
 		console.error(error);
 		console.error("DISCORD HUB TOKEN ERROR STATUS:", error.response?.status);
@@ -345,7 +346,7 @@ export const fetchServers = async (req: GlobalRequest, res: GlobalResponse) => {
 			return;
 		}
 
-		const discordServers = await server.findById(id);
+		const discordServers = await ownDiscordSession(id, req.id);
 		if (!discordServers) {
 			res.status(INTERNAL_SERVER_ERROR).json({ error: "kindly authenticate your discord" });
 			return;
@@ -358,10 +359,25 @@ export const fetchServers = async (req: GlobalRequest, res: GlobalResponse) => {
 	}
 }
 
-async function connectedGuild(sessionId: unknown, serverId: unknown): Promise<string | null> {
-	if (typeof sessionId !== "string" || !mongoose.Types.ObjectId.isValid(sessionId)) return null;
+/** Only the browser's own random value (letters, digits, - and _) is passed back. */
+export const oauthState = (v: unknown) => (typeof v === "string" && /^[A-Za-z0-9_-]{16,128}$/.test(v) ? v : "");
+
+const CLAIM_WINDOW_MS = 60 * 60 * 1000;
+
+/** The Discord connection, if it belongs to this Studio admin. The first admin to open a fresh one (within an hour) becomes its owner. */
+export async function ownDiscordSession(sessionId: unknown, adminId: unknown): Promise<any | null> {
+	if (typeof sessionId !== "string" || !mongoose.Types.ObjectId.isValid(sessionId) || !adminId) return null;
+	const owner = String(adminId);
+	return await server.findOneAndUpdate(
+		{ _id: sessionId, $or: [{ owner }, { owner: { $exists: false }, createdAt: { $gte: new Date(Date.now() - CLAIM_WINDOW_MS) } }] },
+		{ $set: { owner } },
+		{ returnDocument: "after" },
+	).select("servers owner").lean();
+}
+
+async function connectedGuild(sessionId: unknown, serverId: unknown, adminId: unknown): Promise<string | null> {
 	if (typeof serverId !== "string" || !/^\d{5,25}$/.test(serverId)) return null;
-	const session = await server.findById(sessionId).select("servers").lean() as any;
+	const session = await ownDiscordSession(sessionId, adminId);
 	const listed = session?.servers?.some((s: any) => String(s?.id) === serverId);
 	return listed ? serverId : null;
 }
@@ -374,7 +390,7 @@ export const fetchRoles = async (req: GlobalRequest, res: GlobalResponse) => {
 			return;
 		}
 
-		const guildId = await connectedGuild(id, serverId);
+		const guildId = await connectedGuild(id, serverId, req.id);
 		if (!guildId) {
 			res.status(NOT_FOUND).json({ error: "that server isn't one of your connected Discord servers" });
 			return;
@@ -404,7 +420,7 @@ export const fetchChannels = async (req: GlobalRequest, res: GlobalResponse) => 
 			return;
 		}
 
-		const guildId = await connectedGuild(id, serverId);
+		const guildId = await connectedGuild(id, serverId, req.id);
 		if (!guildId) {
 			res.status(NOT_FOUND).json({ error: "that server isn't one of your connected Discord servers" });
 			return;
@@ -642,7 +658,7 @@ export const userHubSignIn = async (req: GlobalRequest, res: GlobalResponse) => 
 		}
 
 		// Check if hub admin is banned
-		const isBanned = await bannedUser.findOne({ userId: adminExists._id }).lean();
+		const isBanned = await (bannedUser as any).findOne({ userId: adminExists._id }).lean();
 		if (isBanned) {
 			res.status(FORBIDDEN).json({ error: "this hub has been banned" });
 			return;
@@ -660,7 +676,7 @@ export const userHubSignIn = async (req: GlobalRequest, res: GlobalResponse) => 
         logoUrl = (mainUser as any)?.profilePic || "";
       } catch {}
       try {
-        const createdHub = await userHub.create({
+        const createdHub = await (userHub as any).create({
           name: adminExists.name,
           description: "",
           website: "",
@@ -672,7 +688,7 @@ export const userHubSignIn = async (req: GlobalRequest, res: GlobalResponse) => 
       } catch (createErr: any) {
         // Name conflict - use a unique name
         if (createErr?.code === 11000) {
-          const fallbackHub = await userHub.create({
+          const fallbackHub = await (userHub as any).create({
             name: `${adminExists.name}-${adminExists._id.toString().slice(-6)}`,
             description: "",
             website: "",
@@ -782,7 +798,7 @@ export const userHubAdminSignUp = async (req: GlobalRequest, res: GlobalResponse
 		const logo = (mainUser as any)?.profilePic || "";
 
     // Create a hub for the new admin immediately
-    const createdHub = await userHub.create({
+    const createdHub = await (userHub as any).create({
       name: trimmedName,
       description: "",
       website: "",
@@ -861,7 +877,7 @@ export const userHubForgotPassword = async (req: GlobalRequest, res: GlobalRespo
 				page: "user",
 				expiresAt: new Date(Date.now() + 5 * 60 * 1000),
 			},
-			{ upsert: true, new: true, setDefaultsOnInsert: true }
+			{ upsert: true, returnDocument: "after", setDefaultsOnInsert: true }
 		);
 
 		await resetPasswordOTPEmail(hubAdminExists.email, code);
@@ -899,6 +915,8 @@ export const userHubResetPassword = async (req: GlobalRequest, res: GlobalRespon
 		const hashedPassword = await hashPassword(password);
 
 		adminExists.password = hashedPassword;
+		// Signs out every other session
+		(adminExists as any).passwordChangedAt = passwordChangeMark();
 		await adminExists.save();
 
 		// Each code works once
@@ -957,7 +975,7 @@ export const validateHubEmail = async (req: GlobalRequest, res: GlobalResponse) 
     await OTP.deleteMany({ email: strippedEmail, hubId: null });
 
     await Promise.all([
-      OTP.create({ code, email: strippedEmail, page: page || "project", role: "admin" }),
+      (OTP as any).create({ code, email: strippedEmail, page: page || "project", role: "admin" }),
       sendOTPConfirmEmail({ email: strippedEmail, code })
     ]);
 

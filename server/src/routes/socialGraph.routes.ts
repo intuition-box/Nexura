@@ -1,6 +1,7 @@
 import { Router } from "express";
+import { publicReadLimiter } from "@/middlewares/authGuard";
 import rateLimit from "express-rate-limit";
-import { authenticateUser } from "@/middlewares/auth.middleware";
+import { authenticateUser, authenticateUser2 } from "@/middlewares/auth.middleware";
 import { graphConfig, graphScore, graphScores, pinProject, uploadLogo } from "@/controllers/socialGraph.controller";
 import { acceptInvite, ambassadorEarnings, checkInvite, listInvites, payInvite } from "@/controllers/graphInvite.controller";
 
@@ -28,11 +29,11 @@ router
   .get("/config", graphConfig)
   .post("/pin", pinLimiter, authenticateUser, pinProject)
   .post("/logo", pinLimiter, authenticateUser, uploadLogo)
-  .get("/score/:address", graphScore)
-  .get("/scores", graphScores)
-  .get("/invites", listInvites)
+  .get("/score/:address", publicReadLimiter, graphScore)
+  .get("/scores", publicReadLimiter, graphScores)
+  .get("/invites", publicReadLimiter, authenticateUser2, listInvites)
   .get("/invites/check", checkInvite)
-  .get("/invites/earnings", ambassadorEarnings)
+  .get("/invites/earnings", publicReadLimiter, ambassadorEarnings)
   .post("/invites/accept", inviteLimiter, authenticateUser, acceptInvite)
   .post("/invites/pay", inviteLimiter, authenticateUser, payInvite);
 

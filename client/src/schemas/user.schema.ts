@@ -7,7 +7,7 @@ export const UserSchema = z.object({
   username: z.string().optional(),
   email: z.string().regex(EMAIL_RE).optional(),
   createdAt: z.string().optional(),
-  metadata: z.record(z.any()).optional(),
+  metadata: z.record(z.string(), z.any()).optional(),
 });
 
 export type User = z.infer<typeof UserSchema>;

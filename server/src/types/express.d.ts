@@ -92,7 +92,9 @@ declare global {
 		maxSize?: number;
 	}
 
-	interface MailOptions extends nodemailer.SendMailOptions {
+	// Nodemailer 10 ships its own types and no longer exports SendMailOptions from the package root
+	type NodemailerSendOptions = Parameters<ReturnType<typeof nodemailer.createTransport>["sendMail"]>[0];
+	interface MailOptions extends NodemailerSendOptions {
 		template?: string;
 		context?: {
 			[key: string]: any;

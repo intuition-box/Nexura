@@ -1,5 +1,6 @@
 "use client";
 
+import { safeHref } from "@/lib/utils";
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -113,8 +114,7 @@ export default function EcosystemDapps() {
 
 
   const normalizeUrl = (url: string) => {
-    if (!url) return "#";
-    return /^https?:\/\//i.test(url) ? url : `https://${url}`;
+    return safeHref(url) ?? "#";
   };
 
   const markVisited = async (dapp: Dapp) => {

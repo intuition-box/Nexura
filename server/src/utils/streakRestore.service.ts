@@ -152,7 +152,7 @@ export async function applyRestoreStreak(action: RestoreStreakAction, meta: { pr
   const today = toUtcDateKey(now);
   let log;
   try {
-    log = await streakRestore.create({
+    log = await (streakRestore as any).create({
       user: u._id, address: u.address, username: u.username ?? "", source: "gift", scenario: ev.scenario,
       bridgedDays: [ev.missedDay], missedDay: ev.missedDay, countedDay: ev.scenario === "pending" ? today : null,
       fromStreak: ev.fromStreak, toStreak: ev.toStreak, xp: ev.xp,
@@ -191,7 +191,7 @@ export async function recordPaidRestore(before: { _id: unknown; address: string;
     const last = typeof before.lastSignInDate === "string" ? Date.parse(`${before.lastSignInDate}T00:00:00Z`) : NaN;
     if (!isNaN(last)) for (let t = last + DAY_MS; t < Date.parse(`${today}T00:00:00Z`) && bridgedDays.length < 60; t += DAY_MS) bridgedDays.push(toUtcDateKey(new Date(t)));
     const from = Number(before.streakToRestore ?? 0);
-    await streakRestore.create({
+    await (streakRestore as any).create({
       user: before._id, address: String(before.address).toLowerCase(), username: before.username ?? "", source: "paid", scenario: "pending",
       bridgedDays, missedDay, countedDay: today, fromStreak: from, toStreak: from + 1, xp: RESTORE_XP, txHash,
     });
@@ -205,10 +205,10 @@ export function recordRestoreAttempt(entry: { user?: unknown; address?: string; 
   const body = entry.body && typeof entry.body === "object" ? entry.body as Record<string, unknown> : {};
   const ok = entry.status >= 200 && entry.status < 300;
   const reason = ok ? "restored" : String(body.error ?? body.message ?? `failed (${entry.status})`);
-  streakRestoreAttempt.create({
+  (streakRestoreAttempt as any).create({
     user: entry.user, address: String(entry.address ?? "").toLowerCase(), txHash: String(entry.txHash ?? "").slice(0, 80),
     ok, status: entry.status, reason: reason.slice(0, 300),
-  }).catch(err => logger.error("couldn't record a streak restore attempt", err));
+  }).catch((err: unknown) => logger.error("couldn't record a streak restore attempt", err));
 }
 
 export async function recentRestores(limit = 50) {

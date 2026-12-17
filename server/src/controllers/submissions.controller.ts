@@ -165,7 +165,7 @@ export const getSubmissionCampaigns = async (req: GlobalRequest, res: GlobalResp
       return;
     }
 
-    const campaigns = await campaign.find({ ...scope.filter, status: PUBLISHED, deletedAt: null })
+    const campaigns = await (campaign as any).find({ ...scope.filter, status: PUBLISHED, deletedAt: null })
       .select("title projectCoverImage starts_at ends_at status participants maxParticipants reward contractAddress stages")
       .lean() as any[];
     const ids = campaigns.map(c => c._id);

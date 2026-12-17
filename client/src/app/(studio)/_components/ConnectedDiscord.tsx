@@ -1,4 +1,5 @@
 "use client";
+import { takeOAuthState } from "@/lib/utils";
 import StudioLoader from "@/components/studio/StudioLoader";
 
 import { useEffect, useState } from "react";
@@ -33,7 +34,7 @@ export default function ConnectedDiscord() {
   const [serverOpen, setServerOpen] = useState(false);
 
   useEffect(() => {
-    if (!id) {
+    if (!id || !takeOAuthState("discord-hub", params.get("state"))) {
       setLoading(false);
       toast({
         title: "Missing Discord session",
