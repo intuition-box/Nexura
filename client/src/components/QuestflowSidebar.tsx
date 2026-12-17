@@ -16,6 +16,8 @@ import { usePathname } from "next/navigation";
 import AnimatedBackground from "./AnimatedBackground";
 import { Network } from "lucide-react";
 import { isSocialGraphOn } from "@/lib/socialGraph/config";
+import { useDevAccess } from "@/components/DevAccessGate";
+import { canSee } from "@/lib/testAppFeatures";
 
 const mainNavItems = [
   { title: "Learn", subtitle: "", icon: "/sidebar-icons/learn.png", href: "/learn", activeClass: "nav-learn-active" },
@@ -33,6 +35,7 @@ const mainNavItems = [
 
 export default function NexuraSidebar() {
   const pathname = usePathname();
+  const access = useDevAccess();
   const [mounted, setMounted] = React.useState(false);
   const { setOpen, setOpenMobile, isMobile } = useSidebar();
   const closeTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -88,7 +91,7 @@ export default function NexuraSidebar() {
                 mounted ? "translate-x-0 opacity-100" : "-translate-x-4 opacity-0"
               }`}
             >
-              {mainNavItems.filter((item) => !("testAppOnly" in item) || (mounted && isSocialGraphOn())).map((item) => {
+              {mainNavItems.filter((item) => (!("testAppOnly" in item) || (mounted && isSocialGraphOn())) && canSee(access?.features, item.href)).map((item) => {
                 const isActive =
                   pathname === item.href || (item.href === "/social-graph" && pathname.startsWith("/social-graph/")) ||
                   (item.href === "/" && (pathname === "/" || pathname === "/discover"));

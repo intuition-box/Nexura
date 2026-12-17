@@ -21,6 +21,7 @@ import SignUpPopup from "./SignUpPopup";
 import DailyCheckInModal from "./DailyCheckInModal";
 import NetworkButton from "./NetworkButton";
 import XPRewardPopup from "./XPRewardPopup";
+import { useTestAppFeature } from "./DevAccessGate";
 
 
 // --- LEVELS ---
@@ -128,6 +129,8 @@ export default function ProfileBar() {
   user?.trustName ||
   null;
   const hasServerProfile = Boolean(user);
+  const showProfile = useTestAppFeature("profile");
+  const showCheckIn = useTestAppFeature("dailyCheckIn");
 
   const { name: levelName, index: levelNumber } = hasServerProfile
     ? getLevelByXp(user.xp ?? 0)
@@ -159,7 +162,7 @@ useEffect(() => {
   };
 
   const LevelBadge = () => (
-    <Link href="/profile">
+    <Link href={showProfile ? "/profile" : "#"} onClick={e => { if (!showProfile) e.preventDefault(); }}>
       <div className="flex items-center gap-2 cursor-pointer glass glass-hover p-2 sm:px-4 rounded-full transition-all">
         <div className="relative w-8 h-8 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center shadow-[0_0_12px_rgba(99,102,241,0.6)]">
           <span className="text-white text-sm font-bold">{levelNumber}</span>
@@ -193,7 +196,7 @@ useEffect(() => {
   {walletConnected && <NetworkButton />}
 
   {/* Always visible badges */}
-  {hasServerProfile && <DailySignInBadge />}
+  {hasServerProfile && showCheckIn && <DailySignInBadge />}
   {showLevelInHeader && <LevelBadge />}
 
 
@@ -225,12 +228,12 @@ useEffect(() => {
               <span>{displayName || (address ? `${address.slice(0, 6)}...${address.slice(-4)}` : 'No wallet connected')}</span>
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem asChild>
+            {showProfile && <DropdownMenuItem asChild>
               <Link href="/profile" className="w-full cursor-pointer p-3 text-base">
                 <User className="mr-3 h-5 w-5" />
                 <span>My Profile</span>
               </Link>
-            </DropdownMenuItem>
+            </DropdownMenuItem>}
             {/* <DropdownMenuItem asChild>
               <Link href="/achievements" className="w-full cursor-pointer p-3 text-base">
                 <Trophy className="mr-3 h-5 w-5" />
@@ -256,12 +259,12 @@ useEffect(() => {
               <span>{displayName || (address ? `${address.slice(0, 6)}...${address.slice(-4)}` : 'No wallet connected')}</span>
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem asChild>
+            {showProfile && <DropdownMenuItem asChild>
               <Link href="/profile" className="w-full cursor-pointer p-2 text-base">
                 <User className="mr-3 h-4 w-4" />
                 <span>Profile</span>
               </Link>
-            </DropdownMenuItem>
+            </DropdownMenuItem>}
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={handleLogout} className="cursor-pointer p-2 text-base">
               <LogOut className="mr-3 h-4 w-4" />

@@ -5,7 +5,7 @@ export const DEV_ACCESS_HEADER = "x-dev-access";
 export const DEV_ACCESS_DENIED_EVENT = "nexura:dev-access-denied";
 const KEY = "nexura_dev_access";
 
-export type DevAccessRole = { address: string };
+export type DevAccessRole = { address: string; features?: string[] | "all" };
 
 export const getDevAccessToken = () => {
   try { return localStorage.getItem(KEY) ?? sessionStorage.getItem(KEY); } catch { return null; }
